@@ -168,6 +168,8 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-w
 .conds label { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: 10px; align-items: center; font-size: 14px; color: var(--ink); font-weight: 400; }
 @media (max-width: 560px) { .conds label { grid-template-columns: minmax(0, 1fr); } }
 .head-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+#themeToggle { min-width: 132px; }
+[hidden] { display: none !important; }
 .feedback { margin-top: 20px; max-width: 720px; }
 .fb-intro { margin: -4px 0 14px; font-size: 13px; }
 .toast.err { color: var(--bad); }
@@ -183,8 +185,9 @@ a.btn { display: inline-block; text-decoration: none; }
       <p class="sub">Escolha a tarefa e o cenário. O guia mostra como responder cada pergunta do fechamento, quando escrever um texto e quando anexar imagens.</p>
     </div>
     <div class="head-actions">
+    <button class="btn ghost" id="themeToggle" type="button" aria-label="Alternar tema"></button>
     <button class="btn ghost" id="toFeedback" type="button">Dar feedback</button>
-    <div class="modes" role="group" aria-label="Modo">
+    <div class="modes" role="group" aria-label="Modo" hidden>
       <button id="mAnalyst" aria-pressed="true">Fechar tarefa</button>
       <button id="mQA" aria-pressed="false">Painel QA</button>
     </div>
@@ -200,7 +203,7 @@ a.btn { display: inline-block; text-decoration: none; }
     </ul>
     <div class="row"><a class="btn" id="fbOpen" href="https://docs.google.com/forms/d/e/1FAIpQLSdhf2VnlPM9CvOlfjw2pvUSvNHpUbdGa-Yzs9N_glF26GkE7w/viewform" target="_blank" rel="noopener noreferrer">Abrir formulário de feedback</a></div>
   </section>
-  <p class="foot">Protótipo com dados fictícios. Alterações feitas aqui ficam salvas apenas neste navegador; na versão final, seriam compartilhadas com toda a equipe.</p>
+  <p class="foot">Protótipo em teste. Encontrou algo errado ou um caso que não está no guia? Use o botão "Dar feedback".</p>
 </div>
 
 <script>
@@ -479,7 +482,7 @@ function renderAnalyst() {
         return `<div class="dq"><p><span class="num">${k + 1}.</span>${esc(d.text)}</p><div class="seg" role="group" aria-label="${esc(d.text)}">${d.options.map(o =>
           `<button data-dec="${i}" data-v="${esc(o)}" aria-pressed="${cur === o}">${esc(o)}</button>`).join("")}</div></div>`; }).join("")}</div>
       ${flow.pending ? "" : s ? `<div class="result"><span>Cenário</span><strong>${esc(s.name)}</strong><small>${esc(s.desc)}</small></div>`
-        : `<div class="result none"><span>Nenhum cenário encontrado</span><strong>Essa combinação não está no guia.</strong><small>Avise o QA antes de fechar a tarefa.</small></div>`}
+        : `<div class="result none"><span>Nenhum cenário encontrado</span><strong>Essa combinação não está no guia.</strong><small>Use o botão "Dar feedback" para avisar o QA antes de fechar a tarefa.</small></div>`}
       <div class="row"><button class="link" id="restart">Recomeçar</button></div>`}
       ${shortcuts.length && !short ? `<div class="missing">Caso especial: ${shortcuts.map(x =>
         `<button class="link" data-short="${x.id}">${esc(x.name.split(" → ")[0])}</button>`).join(" · ")}</div>` : ""}
@@ -518,7 +521,7 @@ function renderAnalyst() {
   });
   if ($("restart")) $("restart").onclick = () => { if (S.short[t.id]) S.short[t.id] = null; else S.dec[t.id] = []; S.checks = {}; S.picks = []; renderAnalyst(); };
   document.querySelectorAll("[data-short]").forEach(b => b.onclick = () => { S.short[t.id] = b.dataset.short; S.checks = {}; S.picks = []; renderAnalyst(); });
-  if ($("openSug")) $("openSug").onclick = () => { S.suggesting = !S.suggesting; renderAnalyst(); if (S.suggesting) $("sugText").focus(); };
+  if ($("openSug")) $("openSug").onclick = () => $("toFeedback").click();
   if ($("sugForm")) $("sugForm").onsubmit = e => {
     e.preventDefault(); const txt = $("sugText").value.trim(); if (!txt) return;
     sugs.unshift({ id: uid(), task: t.name, text: txt, when: new Date().toLocaleDateString("pt-BR") }); save();
@@ -725,6 +728,24 @@ function setMode(m) {
 $("mAnalyst").onclick = () => setMode("analyst");
 $("mQA").onclick = () => setMode("qa");
 setMode("analyst");
+
+/* ------------------------- THEME ------------------------- */
+const root = document.documentElement;
+const currentTheme = () => root.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+function paintToggle() {
+  const dark = currentTheme() === "dark";
+  $("themeToggle").textContent = dark ? "☀ Modo claro" : "☾ Modo escuro";
+  $("themeToggle").setAttribute("aria-label", dark ? "Mudar para o modo claro" : "Mudar para o modo escuro");
+}
+try { const saved = localStorage.getItem("gf_theme"); if (saved === "dark" || saved === "light") root.dataset.theme = saved; } catch {}
+$("themeToggle").onclick = () => {
+  const next = currentTheme() === "dark" ? "light" : "dark";
+  root.dataset.theme = next;
+  try { localStorage.setItem("gf_theme", next); } catch {}
+  paintToggle();
+};
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", paintToggle);
+paintToggle();
 
 /* ------------------------- FEEDBACK ------------------------- */
 $("toFeedback").onclick = () => { $("feedback").scrollIntoView({ behavior: "smooth", block: "start" }); $("fbOpen").focus({ preventScroll: true }); };
