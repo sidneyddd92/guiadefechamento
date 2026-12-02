@@ -542,10 +542,7 @@ function recipeHtml(t, s) {
   const fields = fieldsOf(s.text);
   return `<section class="panel">
     <h2><span class="n">3</span>Como fechar esta tarefa</h2>
-    ${s.checklist.length ? `<h3 style="margin-top:0">Antes de fechar, confirme</h3><ul class="checks">${s.checklist.map((c, i) =>
-      `<li><label><input type="checkbox" id="chk_${s.id}_${i}" data-chk="${i}"${S.checks[i] ? " checked" : ""}>${esc(c)}</label></li>`).join("")}</ul>` : ""}
-
-    <h3>Responda o formulário de fechamento assim</h3>
+    <h3 style="margin-top:0">Responda o formulário de fechamento assim</h3>
     <div class="qform">
       ${t.questions.map((q, i) => qHtml(q, i, s)).join("")}
       <div class="extra"><span>${esc(t.textLabel)}</span>
@@ -568,7 +565,7 @@ function wireRecipe(s) {
   const refresh = () => {
     const fields = fieldsOf(s.text);
     const missingF = fields.filter(f => !(S.fills[f] || "").trim()).length;
-    const missingC = s.checklist.filter((_, i) => !S.checks[i]).length;
+    const missingC = 0;
     const missingP = (s.pick || []).some(Boolean) && !S.picks.length;
     if (s.text) {
       $("closing").innerHTML = esc(s.text).replace(/\{\{([^}]+)\}\}/g, (m, k) => {
@@ -576,9 +573,9 @@ function wireRecipe(s) {
         if (k === AUTO) return S.picks.length ? esc(joinList(S.picks)) : `<mark>[marque o que você adicionou]</mark>`;
         const v = (S.fills[k] || "").trim(); return v ? esc(v) : `<mark>[${esc(k)}]</mark>`; });
       $("copy").disabled = !!(missingF || missingP);
-      $("why").textContent = missingP ? "Marque o que você adicionou para liberar a cópia." : missingF ? `Preencha ${missingF} ${missingF > 1 ? "campos" : "campo"} para liberar a cópia.` : "";
+      $("why").textContent = missingP ? "Marque o que você fez para liberar a cópia." : missingF ? `Preencha ${missingF} ${missingF > 1 ? "campos" : "campo"} para liberar a cópia.` : "";
     }
-    const parts = [missingC && `confirme ${missingC} ${missingC > 1 ? "itens" : "item"} da lista`, missingP && "marque o que você adicionou", missingF && `preencha ${missingF} ${missingF > 1 ? "campos" : "campo"} do texto`].filter(Boolean);
+    const parts = [missingC && `confirme ${missingC} ${missingC > 1 ? "itens" : "item"} da lista`, missingP && "marque o que você fez", missingF && `preencha ${missingF} ${missingF > 1 ? "campos" : "campo"} do texto`].filter(Boolean);
     $("ready").className = "ready" + (parts.length ? "" : " go");
     $("ready").textContent = parts.length ? `Antes de fechar: ${parts.join(" e ")}.` : "Tudo certo. Preencha o formulário como mostrado acima e feche a tarefa.";
   };
