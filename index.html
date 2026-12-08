@@ -175,6 +175,40 @@ label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-w
 .toast.err { color: var(--bad); }
 .fb-steps { margin: 0 0 4px; padding-left: 18px; color: var(--muted); font-size: 13px; display: grid; gap: 2px; }
 a.btn { display: inline-block; text-decoration: none; }
+/* tabs + FAQ Tasks 99 */
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); margin: -4px 0 20px; }
+.tab { font: inherit; font-size: 15px; font-weight: 600; background: none; border: 0; border-bottom: 3px solid transparent; padding: 8px 14px; color: var(--muted); cursor: pointer; margin-bottom: -1px; }
+.tab:hover { color: var(--ink); }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.faq-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+@media (max-width: 900px) { .faq-grid { grid-template-columns: minmax(0, 1fr); } }
+.faq-lead { margin: 0 0 14px; color: var(--muted); max-width: 72ch; }
+.faq-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.faq-tools input[type="search"] { flex: 1 1 240px; width: auto; }
+.faq-tools select { width: auto; max-width: 100%; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: inherit; font-size: 13px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.chip:hover { border-color: var(--accent-text); }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.faq-count { font-size: 12px; color: var(--muted); margin: 12px 0 0; }
+.faq-list { display: flex; flex-direction: column; gap: 8px; }
+.faq-item { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.faq-item summary { cursor: pointer; padding: 13px 16px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; align-items: baseline; list-style: none; }
+.faq-item summary::-webkit-details-marker { display: none; }
+.faq-item summary strong { font-size: 15px; overflow-wrap: anywhere; }
+.faq-item .meta { grid-column: 2; font-size: 12px; color: var(--muted); }
+.faq-item[open] summary { border-bottom: 1px solid var(--line); }
+.faq-body { padding: 2px 16px 16px; }
+.faq-body h4 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 14px 0 6px; }
+.faq-body p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.faq-steps { margin: 0; padding-left: 22px; display: grid; gap: 6px; overflow-wrap: anywhere; }
+.status { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; border-radius: 4px; padding: 2px 7px; white-space: nowrap; }
+.status.ok { background: var(--ok-soft); color: var(--ok); }
+.status.wip { background: var(--warn-soft); color: var(--warn); }
+.how { margin: 0 0 14px; padding-left: 20px; display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
+.gestao { border-color: var(--accent-text); }
+.gestao-tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; background: var(--accent); color: var(--on-accent); border-radius: 4px; padding: 2px 7px; margin-bottom: 8px; }
+.msg-preview { margin-top: 12px; }
 .foot { margin-top: 28px; color: var(--muted); font-size: 12px; }
 </style>
 
@@ -193,7 +227,12 @@ a.btn { display: inline-block; text-decoration: none; }
     </div>
     </div>
   </header>
+  <nav class="tabs" role="tablist" aria-label="Seções">
+    <button class="tab" role="tab" id="tabGuide" aria-selected="true" aria-controls="app">Guia de fechamento</button>
+    <button class="tab" role="tab" id="tabFaq" aria-selected="false" aria-controls="faq">FAQ Tasks 99</button>
+  </nav>
   <div id="app"></div>
+  <div id="faq" hidden></div>
   <section class="panel feedback" id="feedback">
     <h2>Feedback sobre o guia</h2>
     <p class="note fb-intro">Achou um erro, tem uma sugestão ou ficou com dúvida? Escreva aqui. Só o responsável pelo projeto vê os comentários.</p>
@@ -206,7 +245,9 @@ a.btn { display: inline-block; text-decoration: none; }
   <p class="foot">Protótipo em teste. Encontrou algo errado ou um caso que não está no guia? Use o botão "Dar feedback".</p>
 </div>
 
+<script type="application/json" id="faq-data">[]</script>
 <script>
+const PAGE_SRC = document.body.innerHTML;
 const uid = () => Math.random().toString(36).slice(2, 9);
 const SN = ["Sim", "Não"];
 const ANY = null; // condition "Qualquer"
@@ -746,4 +787,225 @@ paintToggle();
 
 /* ------------------------- FEEDBACK ------------------------- */
 $("toFeedback").onclick = () => { $("feedback").scrollIntoView({ behavior: "smooth", block: "start" }); $("fbOpen").focus({ preventScroll: true }); };
+
+/* ------------------------- FAQ TASKS 99 ------------------------- */
+/* Entries live in the #faq-data block of this page, so anyone with the link reads them without
+   signing in. People who can edit the artifact (Gestão) publish changes: the page rebuilds its own
+   document with the new entries and saves it as a new version through the `artifact` capability. */
+let FAQ = [];
+try { FAQ = JSON.parse(document.getElementById("faq-data").textContent || "[]"); if (!Array.isArray(FAQ)) FAQ = []; } catch { FAQ = []; }
+const F = { q: "", status: "todas", tarefa: "todas", editing: null, delArm: null, saving: false,
+  c: { tarefa: "", demanda: "", id: "", what: "", tried: "" } };
+let ART = null, CAN_EDIT = false;
+const STATUS = { respondida: "Respondida", analise: "Em análise" };
+const OUTRA = "Outra / nova demanda";
+const fmtDate = iso => { const [y, m, d] = String(iso || "").split("-"); return d ? `${d}/${m}/${y}` : ""; };
+const today = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`; };
+const taskNames = () => [...data.tasks.map(t => t.name), OUTRA];
+
+function buildDocument(entries) {
+  // PAGE_SRC was read while this script ran, so it ends with this script's own closing tag
+  const close = "</" + "script>";
+  const start = PAGE_SRC.indexOf("<title>"), end = PAGE_SRC.lastIndexOf(close);
+  if (start < 0 || end < 0) throw { code: "source_missing", message: "page source not found" };
+  const json = JSON.stringify(entries).replace(/</g, "\\u003c");
+  let body = PAGE_SRC.slice(start, end + close.length);
+  const re = /(<script type="application\/json" id="faq-data">)[\s\S]*?(<\/script>)/;
+  if (!re.test(body)) throw { code: "source_missing", message: "faq block not found" };
+  body = body.replace(re, (m, a, b) => a + json + b);
+  return "<!doctype html><html><head><meta charset=utf8><meta name=viewport content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>\n"
+    + body + "\n</body></html>";
+}
+
+function faqMatches(e) {
+  if (F.status !== "todas" && e.status !== F.status) return false;
+  if (F.tarefa !== "todas" && e.tarefa !== F.tarefa) return false;
+  const q = F.q.trim().toLowerCase();
+  if (!q) return true;
+  return [e.titulo, e.tarefa, e.demanda, e.situacao, e.obs, ...(e.passos || [])].join(" ").toLowerCase().includes(q);
+}
+
+function entryHtml(e) {
+  const meta = [e.tarefa, e.demanda && `Demanda: ${e.demanda}`, e.atualizado && `Atualizado em ${fmtDate(e.atualizado)}`].filter(Boolean).map(esc).join(" · ");
+  const steps = (e.passos || []).filter(Boolean);
+  return `<details class="faq-item" data-entry="${esc(e.id)}">
+    <summary><span class="status ${e.status === "respondida" ? "ok" : "wip"}">${STATUS[e.status] || "Em análise"}</span><strong>${esc(e.titulo)}</strong><span class="meta">${meta}</span></summary>
+    <div class="faq-body">
+      <h4>Situação</h4><p>${esc(e.situacao)}</p>
+      <h4>Como proceder</h4>
+      ${steps.length ? `<ol class="faq-steps">${steps.map(p => `<li>${esc(p)}</li>`).join("")}</ol>`
+        : `<p class="blank">A Gestão, o QA e o Treinamento estão analisando este caso. O passo a passo aparece aqui assim que for publicado.</p>`}
+      ${e.obs ? `<h4>Observações</h4><p>${esc(e.obs)}</p>` : ""}
+      ${CAN_EDIT ? `<div class="row"><button class="btn ghost" type="button" data-fedit="${esc(e.id)}">Editar</button>
+        <button class="btn danger" type="button" data-fdel="${esc(e.id)}">${F.delArm === e.id ? "Confirmar exclusão" : "Excluir"}</button></div>` : ""}
+    </div>
+  </details>`;
+}
+
+function renderFaqList() {
+  const list = FAQ.filter(faqMatches).sort((a, b) => (a.status === b.status ? 0 : a.status === "analise" ? -1 : 1) || String(b.atualizado).localeCompare(String(a.atualizado)));
+  const open = new Set([...document.querySelectorAll(".faq-item[open]")].map(d => d.dataset.entry));
+  $("faqList").innerHTML = list.length ? list.map(entryHtml).join("")
+    : `<div class="panel placeholder-card">${FAQ.length ? "Nenhuma pergunta encontrada com esses filtros. Tente outras palavras ou envie a sua dúvida ao lado."
+        : "Ainda não há perguntas publicadas. Encontrou uma situação sem resposta? Envie a sua dúvida ao lado."}</div>`;
+  open.forEach(id => { const d = document.querySelector(`.faq-item[data-entry="${CSS.escape(id)}"]`); if (d) d.open = true; });
+  $("faqCount").textContent = FAQ.length ? `${list.length} de ${FAQ.length} ${FAQ.length === 1 ? "pergunta" : "perguntas"}` : "";
+  document.querySelectorAll("[data-fedit]").forEach(b => b.onclick = () => { F.editing = b.dataset.fedit; F.delArm = null; renderFaq(); $("eTitulo").focus(); });
+  document.querySelectorAll("[data-fdel]").forEach(b => b.onclick = () => {
+    const id = b.dataset.fdel;
+    if (F.delArm !== id) { F.delArm = id; renderFaqList(); return; }
+    publishFaq(FAQ.filter(e => e.id !== id), $("gestaoMsg"));
+  });
+}
+
+function editorHtml() {
+  const e = F.editing === "new" ? { titulo: "", tarefa: data.tasks[0].name, demanda: "", status: "analise", situacao: "", passos: [], obs: "" }
+    : FAQ.find(x => x.id === F.editing);
+  if (!e) return "";
+  return `<form class="form" id="faqForm">
+    <label class="full">Pergunta / situação (título)<input id="eTitulo" value="${esc(e.titulo)}" required placeholder="Ex.: Loja da demanda China sem CNPJ no cadastro"></label>
+    <label>Tarefa<select id="eTarefa">${taskNames().map(n => `<option${n === e.tarefa ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+    <label>Demanda (opcional)<input id="eDemanda" value="${esc(e.demanda)}" placeholder="Ex.: China"></label>
+    <label class="full">Status<select id="eStatus">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${k === e.status ? " selected" : ""}>${v}</option>`).join("")}</select></label>
+    <label class="full">Situação relatada<textarea id="eSituacao" rows="4" required>${esc(e.situacao)}</textarea></label>
+    <label class="full">Como proceder <span class="tip">Um passo por linha. Obrigatório para publicar como "Respondida".</span><textarea id="ePassos" rows="5">${esc((e.passos || []).join("\n"))}</textarea></label>
+    <label class="full">Observações (opcional)<textarea id="eObs" rows="2">${esc(e.obs)}</textarea></label>
+    <div class="row full"><button class="btn" type="submit" id="eSave">Publicar no FAQ</button><button class="btn ghost" type="button" id="eCancel">Cancelar</button></div>
+  </form>`;
+}
+
+function renderFaq() {
+  const tarefas = ["todas", ...taskNames()];
+  $("faq").innerHTML = `<div class="faq-grid">
+    <div class="stack">
+      <section class="panel">
+        <h2>FAQ Tasks 99</h2>
+        <p class="faq-lead">Encontrou uma situação nova numa demanda recente, ou algo incomum numa demanda antiga que ninguém sabe responder, e ainda não existe fluxograma ou SOP? Procure aqui. Se não encontrar, envie a situação com detalhes e print: a Gestão, junto com o QA e o Treinamento, analisa e publica aqui o passo a passo para toda a equipe.</p>
+        <div class="faq-tools">
+          <input id="faqSearch" type="search" placeholder="Buscar por palavra, loja, demanda…" value="${esc(F.q)}" aria-label="Buscar no FAQ">
+          <select id="faqTarefa" aria-label="Filtrar por tarefa">${tarefas.map(n => `<option value="${esc(n)}"${n === F.tarefa ? " selected" : ""}>${n === "todas" ? "Todas as tarefas" : esc(n)}</option>`).join("")}</select>
+        </div>
+        <div class="chips" role="group" aria-label="Filtrar por status" style="margin-top:10px">${[["todas", "Todas"], ["respondida", "Respondidas"], ["analise", "Em análise"]].map(([k, v]) =>
+          `<button class="chip" type="button" data-fstatus="${k}" aria-pressed="${F.status === k}">${v}</button>`).join("")}</div>
+        <p class="faq-count" id="faqCount"></p>
+      </section>
+      ${CAN_EDIT ? `<section class="panel gestao">
+        <span class="gestao-tag">Gestão</span>
+        <h2>${F.editing ? (F.editing === "new" ? "Nova pergunta no FAQ" : "Editar pergunta") : "Publicar no FAQ"}</h2>
+        ${F.editing ? editorHtml() : `<p class="note" style="margin:0 0 10px">Recebeu uma dúvida? Cadastre como "Em análise" para a equipe saber que já está sendo tratada, e publique o passo a passo quando estiver definido.</p>
+          <button class="btn" type="button" id="faqNew">+ Nova pergunta</button>`}
+        <p class="toast" id="gestaoMsg" aria-live="polite"></p>
+      </section>` : ""}
+      <div class="faq-list" id="faqList"></div>
+    </div>
+    <aside class="stack">
+      <section class="panel">
+        <h2>Tem uma dúvida nova?</h2>
+        <ol class="how">
+          <li>Procure no FAQ primeiro: talvez já tenha resposta.</li>
+          <li>Se não encontrar, preencha abaixo e copie a mensagem.</li>
+          <li>Envie para a Gestão pelo canal da equipe e anexe o print da situação.</li>
+          <li>A resposta é publicada aqui, para todos.</li>
+        </ol>
+        <div class="form">
+          <label class="full">Tarefa<select id="cTarefa"><option value="">Escolha…</option>${taskNames().map(n => `<option${n === F.c.tarefa ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+          <label>Demanda (opcional)<input id="cDemanda" value="${esc(F.c.demanda)}" placeholder="Ex.: China"></label>
+          <label>ID da tarefa ou loja<input id="cId" value="${esc(F.c.id)}"></label>
+          <label class="full">O que aconteceu?<textarea id="cWhat" rows="4" placeholder="Descreva a situação com detalhes.">${esc(F.c.what)}</textarea></label>
+          <label class="full">O que você já verificou?<textarea id="cTried" rows="3">${esc(F.c.tried)}</textarea></label>
+        </div>
+        <div class="msg-preview"><pre class="closing" id="cMsg"></pre>
+          <div class="row"><button class="btn" type="button" id="cCopy">Copiar mensagem</button><span class="toast" id="cToast" aria-live="polite"></span></div>
+          <p class="note">Não esqueça de anexar o print ao enviar.</p></div>
+      </section>
+    </aside>
+  </div>`;
+
+  renderFaqList();
+  $("faqSearch").oninput = e => { F.q = e.target.value; renderFaqList(); };
+  $("faqTarefa").onchange = e => { F.tarefa = e.target.value; renderFaqList(); };
+  document.querySelectorAll("[data-fstatus]").forEach(b => b.onclick = () => {
+    F.status = b.dataset.fstatus;
+    document.querySelectorAll("[data-fstatus]").forEach(x => x.setAttribute("aria-pressed", x.dataset.fstatus === F.status));
+    renderFaqList();
+  });
+
+  // analyst message composer
+  const msg = () => {
+    const c = F.c;
+    return ["Dúvida para o FAQ Tasks 99", `Tarefa: ${c.tarefa || "[escolha a tarefa]"}`, c.demanda && `Demanda: ${c.demanda}`, `ID: ${c.id || "[ID da tarefa ou loja]"}`,
+      `O que aconteceu: ${c.what || "[descreva a situação]"}`, c.tried && `O que já verifiquei: ${c.tried}`, "Print em anexo."].filter(Boolean).join("\n");
+  };
+  const ready = () => F.c.tarefa && F.c.id.trim() && F.c.what.trim();
+  const paint = () => { $("cMsg").textContent = msg(); $("cCopy").disabled = !ready(); };
+  [["cTarefa", "tarefa"], ["cDemanda", "demanda"], ["cId", "id"], ["cWhat", "what"], ["cTried", "tried"]].forEach(([id, k]) => {
+    $(id).addEventListener("input", e => { F.c[k] = e.target.value; paint(); });
+  });
+  $("cCopy").onclick = () => {
+    const done = m => { $("cToast").textContent = m; setTimeout(() => $("cToast").textContent = "", 3000); };
+    const fallback = () => { const r = document.createRange(); r.selectNodeContents($("cMsg")); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); done("Mensagem selecionada. Use Ctrl+C."); };
+    try { navigator.clipboard.writeText(msg()).then(() => done("Copiada. Agora envie para a Gestão com o print."), fallback); } catch { fallback(); }
+  };
+  paint();
+
+  // Gestão
+  if ($("faqNew")) $("faqNew").onclick = () => { F.editing = "new"; renderFaq(); $("eTitulo").focus(); };
+  if ($("eCancel")) $("eCancel").onclick = () => { F.editing = null; renderFaq(); };
+  if ($("faqForm")) $("faqForm").onsubmit = ev => {
+    ev.preventDefault();
+    const passos = $("ePassos").value.split("\n").map(x => x.trim()).filter(Boolean);
+    const entry = { id: F.editing === "new" ? uid() : F.editing, titulo: $("eTitulo").value.trim(), tarefa: $("eTarefa").value,
+      demanda: $("eDemanda").value.trim(), status: $("eStatus").value, situacao: $("eSituacao").value.trim(), passos, obs: $("eObs").value.trim(), atualizado: today() };
+    const say = (m, err) => { $("gestaoMsg").textContent = m; $("gestaoMsg").classList.toggle("err", !!err); };
+    if (!entry.titulo || !entry.situacao) return say("Preencha o título e a situação.", true);
+    if (entry.status === "respondida" && !passos.length) return say("Para publicar como Respondida, escreva o passo a passo.", true);
+    const next = F.editing === "new" ? [entry, ...FAQ] : FAQ.map(x => x.id === entry.id ? entry : x);
+    publishFaq(next, $("gestaoMsg"));
+  };
+}
+
+async function publishFaq(next, msgEl) {
+  if (F.saving || !ART) return;
+  const say = (m, err) => { if (msgEl) { msgEl.textContent = m; msgEl.classList.toggle("err", !!err); } };
+  F.saving = true; say("Publicando…");
+  document.querySelectorAll("#faq button").forEach(b => b.disabled = true);
+  try {
+    const doc = buildDocument(next);
+    try { sessionStorage.setItem("gf_tab", "faq"); } catch {}
+    await ART.publish(doc);
+    say("Publicado. A página vai recarregar com a nova versão.");
+  } catch (e) {
+    F.saving = false;
+    const code = e && e.code;
+    say(code === "conflict" ? "Outra pessoa publicou ao mesmo tempo. A página vai recarregar; refaça a alteração."
+      : code === "not_writer" || code === "not_granted" ? "Você não tem permissão para publicar no FAQ."
+      : "Não foi possível publicar agora. Tente de novo em instantes.", true);
+    document.querySelectorAll("#faq button").forEach(b => b.disabled = false);
+  }
+}
+
+/* tabs: guide | FAQ, with a #faq link that opens the FAQ directly */
+function showTab(which) {
+  const faq = which === "faq";
+  $("tabGuide").setAttribute("aria-selected", !faq); $("tabFaq").setAttribute("aria-selected", faq);
+  $("app").hidden = faq; $("faq").hidden = !faq;
+  if (faq) renderFaq();
+}
+$("tabGuide").onclick = () => { if (location.hash) history.replaceState(null, "", location.pathname + location.search); showTab("guide"); };
+$("tabFaq").onclick = () => { try { location.hash = "faq"; } catch {} showTab("faq"); };
+window.addEventListener("hashchange", () => showTab(location.hash === "#faq" ? "faq" : "guide"));
+let startTab = location.hash === "#faq" ? "faq" : "guide";
+try { if (sessionStorage.getItem("gf_tab") === "faq") { startTab = "faq"; sessionStorage.removeItem("gf_tab"); } } catch {}
+showTab(startTab);
+
+/* Gestão controls light up only for people who can publish the artifact */
+(async () => {
+  if (!window.claude || typeof window.claude.use !== "function") return;
+  try {
+    const [u, a] = await Promise.all([window.claude.use("user"), window.claude.use("artifact")]);
+    CAN_EDIT = !!(u && a && await u.canEdit());
+    ART = CAN_EDIT ? a : null;
+    if (CAN_EDIT && !$("faq").hidden) renderFaq();
+  } catch {}
+})();
 </script>
