@@ -880,7 +880,7 @@ function renderFaq() {
     <div class="stack">
       <section class="panel">
         <h2>FAQ Tasks 99</h2>
-        <p class="faq-lead">Encontrou uma situação nova numa demanda recente, ou algo incomum numa demanda antiga e não encontrou uma solução, e ainda não existe fluxograma ou SOP? Procure aqui. Se não encontrar, envie a situação com detalhes e print: a Gestão, junto com o QA e o Treinamento, analisa e publica aqui o passo a passo para toda a equipe.</p>
+        <p class="faq-lead">Encontrou uma situação nova numa demanda recente, ou algo incomum numa demanda antiga, não encontrou uma solução e ainda não existe fluxograma ou SOP? Procure aqui. Se não encontrar, envie a situação com detalhes e print: a Gestão, junto com o QA e o Treinamento, analisa e publica aqui o passo a passo para toda a equipe.</p>
         <div class="faq-tools">
           <input id="faqSearch" type="search" placeholder="Buscar por palavra, loja, demanda…" value="${esc(F.q)}" aria-label="Buscar no FAQ">
           <select id="faqTarefa" aria-label="Filtrar por tarefa">${tarefas.map(n => `<option value="${esc(n)}"${n === F.tarefa ? " selected" : ""}>${n === "todas" ? "Todas as tarefas" : esc(n)}</option>`).join("")}</select>
