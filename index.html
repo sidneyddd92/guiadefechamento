@@ -795,7 +795,7 @@ $("toFeedback").onclick = () => { $("feedback").scrollIntoView({ behavior: "smoo
 let FAQ = [];
 try { FAQ = JSON.parse(document.getElementById("faq-data").textContent || "[]"); if (!Array.isArray(FAQ)) FAQ = []; } catch { FAQ = []; }
 const F = { q: "", status: "todas", tarefa: "todas", editing: null, delArm: null, saving: false,
-  c: { tarefa: "", demanda: "", id: "", what: "", tried: "" } };
+  c: { tarefa: "", demanda: "", id: "", what: "", tried: "", print: false } };
 let ART = null, CAN_EDIT = false;
 const STATUS = { respondida: "Respondida", analise: "Em análise" };
 const OUTRA = "Outra / nova demanda";
@@ -904,7 +904,7 @@ function renderFaq() {
         <ol class="how">
           <li>Procure no FAQ primeiro: talvez já tenha resposta.</li>
           <li>Se não encontrar, preencha abaixo e copie a mensagem.</li>
-          <li>Envie para a Gestão pelo canal da equipe e anexe o print da situação.</li>
+          <li>Envie para a Gestão pelo canal da equipe. Se tiver um print, anexe junto.</li>
           <li>A resposta é publicada aqui, para todos.</li>
         </ol>
         <div class="form">
@@ -913,10 +913,11 @@ function renderFaq() {
           <label>ID da tarefa ou loja<input id="cId" value="${esc(F.c.id)}"></label>
           <label class="full">O que aconteceu?<textarea id="cWhat" rows="4" placeholder="Descreva a situação com detalhes.">${esc(F.c.what)}</textarea></label>
           <label class="full">O que você já verificou?<textarea id="cTried" rows="3">${esc(F.c.tried)}</textarea></label>
+          <label class="inline full"><input type="checkbox" id="cPrint"${F.c.print ? " checked" : ""}>Vou anexar um print (opcional)</label>
         </div>
         <div class="msg-preview"><pre class="closing" id="cMsg"></pre>
-          <div class="row"><button class="btn" type="button" id="cCopy">Copiar mensagem</button><span class="toast" id="cToast" aria-live="polite"></span></div>
-          <p class="note">Não esqueça de anexar o print ao enviar.</p></div>
+          <div class="row"><button class="btn" type="button" id="cCopy">Copiar mensagem</button><span class="why" id="cWhy"></span><span class="toast" id="cToast" aria-live="polite"></span></div>
+          <p class="note">O print não é enviado pelo guia: se tiver um, anexe junto da mensagem no canal da equipe.</p></div>
       </section>
     </aside>
   </div>`;
@@ -934,17 +935,22 @@ function renderFaq() {
   const msg = () => {
     const c = F.c;
     return ["Dúvida para o FAQ Tasks 99", `Tarefa: ${c.tarefa || "[escolha a tarefa]"}`, c.demanda && `Demanda: ${c.demanda}`, `ID: ${c.id || "[ID da tarefa ou loja]"}`,
-      `O que aconteceu: ${c.what || "[descreva a situação]"}`, c.tried && `O que já verifiquei: ${c.tried}`, "Print em anexo."].filter(Boolean).join("\n");
+      `O que aconteceu: ${c.what || "[descreva a situação]"}`, c.tried && `O que já verifiquei: ${c.tried}`, c.print && "Print em anexo."].filter(Boolean).join("\n");
   };
   const ready = () => F.c.tarefa && F.c.id.trim() && F.c.what.trim();
-  const paint = () => { $("cMsg").textContent = msg(); $("cCopy").disabled = !ready(); };
+  const paint = () => {
+    $("cMsg").textContent = msg(); $("cCopy").disabled = !ready();
+    const miss = [!F.c.tarefa && "a tarefa", !F.c.id.trim() && "o ID", !F.c.what.trim() && "o que aconteceu"].filter(Boolean);
+    $("cWhy").textContent = miss.length ? `Preencha ${joinList(miss)} para liberar a cópia.` : "";
+  };
   [["cTarefa", "tarefa"], ["cDemanda", "demanda"], ["cId", "id"], ["cWhat", "what"], ["cTried", "tried"]].forEach(([id, k]) => {
     $(id).addEventListener("input", e => { F.c[k] = e.target.value; paint(); });
   });
+  $("cPrint").addEventListener("change", e => { F.c.print = e.target.checked; paint(); });
   $("cCopy").onclick = () => {
     const done = m => { $("cToast").textContent = m; setTimeout(() => $("cToast").textContent = "", 3000); };
     const fallback = () => { const r = document.createRange(); r.selectNodeContents($("cMsg")); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); done("Mensagem selecionada. Use Ctrl+C."); };
-    try { navigator.clipboard.writeText(msg()).then(() => done("Copiada. Agora envie para a Gestão com o print."), fallback); } catch { fallback(); }
+    try { navigator.clipboard.writeText(msg()).then(() => done(F.c.print ? "Copiada. Envie para a Gestão e anexe o print." : "Copiada. Agora envie para a Gestão."), fallback); } catch { fallback(); }
   };
   paint();
 
