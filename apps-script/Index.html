@@ -243,6 +243,16 @@ a.btn { display: inline-block; text-decoration: none; }
 .lightbox { position: fixed; inset: 0; background: rgba(10, 14, 18, 0.85); display: grid; place-items: center; z-index: 50; padding: 24px; }
 .lightbox img { max-width: 100%; max-height: 85vh; border-radius: 8px; }
 .lightbox button { position: absolute; top: 16px; right: 16px; }
+.viewsel { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; background: var(--surface); }
+.viewsel span { font-size: 12px; font-weight: 600; color: var(--muted); padding: 0 10px; }
+.viewsel button { font: inherit; font-weight: 500; padding: 7px 12px; border: 0; border-left: 1px solid var(--line); background: none; color: var(--ink); cursor: pointer; }
+.viewsel button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.viewsel button:disabled { color: var(--muted); cursor: not-allowed; }
+.readonly-note { border-top: 1px solid var(--line); padding-top: 12px; }
+/* prints na conversa: grandes o bastante para ler; clique abre em tela cheia */
+.bubble .thumbs { gap: 10px; }
+.bubble .thumb { width: 300px; max-width: 100%; height: 210px; }
+.bubble .thumb img { object-fit: contain; background: var(--surface); }
 .foot { margin-top: 28px; color: var(--muted); font-size: 12px; }
 </style>
 
@@ -253,6 +263,7 @@ a.btn { display: inline-block; text-decoration: none; }
       <p class="sub">Escolha a tarefa e o cenário. O guia mostra como responder cada pergunta do fechamento, quando escrever um texto e quando anexar imagens.</p>
     </div>
     <div class="head-actions">
+    <div class="viewsel" role="group" aria-label="Ver como"><span>Ver como</span><button type="button" id="vAnalista" aria-pressed="true">Analista</button><button type="button" id="vGestao" aria-pressed="false">QA/Gestão</button></div>
     <button class="btn ghost" id="themeToggle" type="button" aria-label="Alternar tema"></button>
     <button class="btn ghost" id="toFeedback" type="button">Dar feedback</button>
     <div class="modes" role="group" aria-label="Modo" hidden>
@@ -834,7 +845,7 @@ const api = (fn, ...args) => new Promise((resolve, reject) => {
 const errMsg = e => (e && e.message ? String(e.message).replace(/^Exception:\s*/, "") : "Algo deu errado. Tente de novo.");
 
 const A = {
-  eu: null, faq: [], duvidas: [], carregado: false, erro: "",
+  eu: null, faq: [], duvidas: [], carregado: false, erro: "", view: "analista",
   fq: { q: "", status: "todas", tarefa: "todas" }, editing: null, prefill: null, delArm: null, saving: false,
   df: { status: "abertas" }, sel: null, thread: null, threadErro: "",
   nova: { tarefa: "", demanda: "", refId: "", what: "", tried: "", files: [] },
@@ -844,6 +855,8 @@ const STATUS_FAQ = { respondida: "Respondida", analise: "Em análise" };
 const STATUS_DUV = { nova: "Nova", em_analise: "Em análise", respondida: "Respondida", encerrada: "Encerrada" };
 const CLS_DUV = { nova: "new", em_analise: "wip", respondida: "ok", encerrada: "off" };
 const OUTRA = "Outra / nova demanda";
+/* Visão escolhida no topo (para demonstração). O servidor confere de verdade quem é da Gestão. */
+const G = () => !!(A.eu && A.eu.gestao && A.view === "gestao");
 const taskNames = () => [...data.tasks.map(t => t.name), OUTRA];
 const fmtDate = iso => { const [y, m, d] = String(iso || "").slice(0, 10).split("-"); return d ? `${d}/${m}/${y}` : ""; };
 const fmtWhen = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("pt-BR") + " " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); };
@@ -909,7 +922,7 @@ function entryHtml(e) {
       ${steps.length ? `<ol class="faq-steps">${steps.map(p => `<li>${esc(p)}</li>`).join("")}</ol>`
         : `<p class="blank">A Gestão, o QA e o Treinamento estão analisando este caso. O passo a passo aparece aqui assim que for publicado.</p>`}
       ${e.obs ? `<h4>Observações</h4><p>${esc(e.obs)}</p>` : ""}
-      ${A.eu && A.eu.gestao ? `<div class="row"><button class="btn ghost" type="button" data-fedit="${esc(e.id)}">Editar</button>
+      ${G() ? `<div class="row"><button class="btn ghost" type="button" data-fedit="${esc(e.id)}">Editar</button>
         <button class="btn danger" type="button" data-fdel="${esc(e.id)}">${A.delArm === e.id ? "Confirmar exclusão" : "Excluir"}</button></div>` : ""}
     </div></details>`;
 }
@@ -959,7 +972,7 @@ function gestaoSalvar(chamada, ok) {
 
 function renderFaq() {
   const tarefas = ["todas", ...taskNames()];
-  const gestao = A.eu && A.eu.gestao;
+  const gestao = G();
   $("faq").innerHTML = estadoHtml() || `<div class="faq-grid">
     <div class="stack">
       <section class="panel">
@@ -1071,23 +1084,25 @@ function wireNovaDuvida() {
 function duvMatches(d) {
   if (A.df.status === "abertas") return d.status === "nova" || d.status === "em_analise";
   if (A.df.status === "todas") return true;
+  if (A.df.status === "minhas") return A.eu && String(d.autor).toLowerCase() === A.eu.email;
   return d.status === A.df.status;
 }
 function renderDuvidas() {
-  const gestao = A.eu && A.eu.gestao;
+  const gestao = G();
   if (!A.carregado) { $("duvidas").innerHTML = estadoHtml(); return; }
   const list = A.duvidas.filter(duvMatches);
   $("duvidas").innerHTML = `<div class="duv-grid">
     <section class="panel">
-      <h2>${gestao ? "Dúvidas recebidas" : "Minhas dúvidas"}</h2>
-      <div class="chips" role="group" aria-label="Filtrar dúvidas">${[["abertas", "Abertas"], ["respondida", "Respondidas"], ["encerrada", "Encerradas"], ["todas", "Todas"]].map(([k, v]) =>
+      <h2>${gestao ? "Dúvidas recebidas" : "Dúvidas da equipe"}</h2>
+      ${gestao ? "" : `<p class="note" style="margin:-4px 0 10px">Veja as dúvidas em aberto antes de enviar a sua: talvez alguém já tenha perguntado.</p>`}
+      <div class="chips" role="group" aria-label="Filtrar dúvidas">${[["abertas", "Abertas"], ["respondida", "Respondidas"], ["encerrada", "Encerradas"], ...(gestao ? [] : [["minhas", "Minhas"]]), ["todas", "Todas"]].map(([k, v]) =>
         `<button class="chip" type="button" data-dstatus="${k}" aria-pressed="${A.df.status === k}">${v}</button>`).join("")}</div>
       <div class="row"><button class="link" type="button" id="dRefresh">Atualizar lista</button><span class="why" id="dRefreshMsg"></span></div>
       <ul class="duv-list">${list.length ? list.map(d => `<li><button type="button" data-duv="${esc(d.id)}" aria-current="${A.sel === d.id}">
           <span class="status ${CLS_DUV[d.status] || "wip"}">${STATUS_DUV[d.status] || d.status}</span>
           <strong>${esc(firstLine(d.oQueAconteceu))}</strong>
-          <small>${esc([d.tarefa, d.demanda, gestao && who(d.autor), fmtWhen(d.atualizadoEm)].filter(Boolean).join(" · "))}</small></button></li>`).join("")
-        : `<li class="empty">${A.duvidas.length ? "Nenhuma dúvida neste filtro." : gestao ? "Nenhuma dúvida recebida ainda." : "Você ainda não enviou nenhuma dúvida. Envie pela aba FAQ Tasks 99."}</li>`}</ul>
+          <small>${esc([d.tarefa, d.demanda, A.eu && String(d.autor).toLowerCase() === A.eu.email ? "você" : who(d.autor), fmtWhen(d.atualizadoEm)].filter(Boolean).join(" · "))}</small></button></li>`).join("")
+        : `<li class="empty">${A.duvidas.length ? "Nenhuma dúvida neste filtro." : gestao ? "Nenhuma dúvida recebida ainda." : "Ainda não há dúvidas. Envie a sua pela aba FAQ Tasks 99."}</li>`}</ul>
     </section>
     <section class="panel thread" id="thread">${threadHtml()}</section>
   </div>`;
@@ -1111,7 +1126,7 @@ function threadHtml() {
   if (!A.sel) return `<div class="placeholder-card">Escolha uma dúvida para ver a conversa.</div>`;
   if (A.threadErro) return `<div class="placeholder-card">${esc(A.threadErro)}</div>`;
   if (!A.thread) return `<div class="placeholder-card">Carregando conversa…</div>`;
-  const d = A.thread.duvida, gestao = A.eu && A.eu.gestao, souAutor = A.eu && A.eu.email === String(d.autor).toLowerCase();
+  const d = A.thread.duvida, gestao = G(), souAutor = A.eu && A.eu.email === String(d.autor).toLowerCase();
   const aberta = d.status !== "encerrada";
   return `${A.flash ? `<p class="toast" style="margin:0 0 10px">${esc(A.flash)}</p>` : ""}
     <div class="thread-head">
@@ -1130,8 +1145,9 @@ function threadHtml() {
         <p class="who">${esc(minha ? "Você" : who(m.autor))}${m.daGestao ? ` <b class="gestao-mini">Gestão</b>` : ""} <span>${esc(fmtWhen(m.criadoEm))}</span></p>
         ${m.texto ? `<p>${esc(m.texto)}</p>` : ""}${anexosHtml(m.anexos)}</div>`; }).join("")}
     ${d.faqId ? `<p class="note">Esta dúvida virou uma pergunta no FAQ. <button class="link" type="button" id="verFaq">Ver no FAQ</button></p>` : ""}
-    ${aberta ? `<form id="msgForm" class="msg-form">
-      <label>Responder<textarea id="mText" rows="3" placeholder="${gestao && !souAutor ? "Escreva a orientação ou peça mais detalhes…" : "Acrescente detalhes ou responda à Gestão…"}">${esc(A.msg.text)}</textarea></label>
+    ${!gestao ? `<p class="note readonly-note">${aberta ? "Só a Gestão responde por aqui. Acompanhe a resposta nesta conversa e no FAQ." : "Esta dúvida foi encerrada."}</p>`
+      : aberta ? `<form id="msgForm" class="msg-form">
+      <label>Responder<textarea id="mText" rows="3" placeholder="Escreva a orientação ou peça mais detalhes…">${esc(A.msg.text)}</textarea></label>
       <label>Prints (opcional, até 3)<input id="mFiles" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple></label>
       <div id="mPreview">${previewHtml(A.msg.files, "msg")}</div>
       <div class="row"><button class="btn" type="submit" id="mSend">Enviar</button><span class="toast" id="mMsg" aria-live="polite"></span></div>
@@ -1201,9 +1217,9 @@ function openFaqEntry(id) {
 
 /* ---------- abas ---------- */
 function paintTabs() {
-  const gestao = A.eu && A.eu.gestao;
+  const gestao = G();
   const novas = A.duvidas.filter(d => d.status === "nova").length;
-  $("tabDuv").textContent = gestao ? "Dúvidas recebidas" : "Minhas dúvidas";
+  $("tabDuv").textContent = gestao ? "Dúvidas recebidas" : "Dúvidas da equipe";
   if (gestao && novas) { const b = document.createElement("span"); b.className = "tab-count"; b.textContent = novas; $("tabDuv").append(" ", b); }
 }
 let TAB = "guide";
@@ -1220,6 +1236,24 @@ $("tabFaq").onclick = () => go("faq");
 $("tabDuv").onclick = () => go("duvidas");
 showTab("guide");
 
+function paintView() {
+  const pode = !!(A.eu && A.eu.gestao);
+  $("vAnalista").setAttribute("aria-pressed", A.view !== "gestao");
+  $("vGestao").setAttribute("aria-pressed", A.view === "gestao");
+  $("vAnalista").disabled = !A.eu;
+  $("vGestao").disabled = !pode;
+  $("vGestao").title = pode ? "" : "Disponível só para quem está na lista da Gestão.";
+}
+function setView(v) {
+  if (v === "gestao" && !(A.eu && A.eu.gestao)) return;
+  A.view = v; A.editing = null; A.prefill = null; A.delArm = null; A.msg = { text: "", files: [] };
+  try { localStorage.setItem("gf_view", v); } catch {}
+  paintView(); paintTabs(); showTab(TAB);
+}
+$("vAnalista").onclick = () => setView("analista");
+$("vGestao").onclick = () => setView("gestao");
+paintView();
+
 /* "Avise o QA" no guia leva para o envio de dúvidas, com a tarefa já escolhida */
 function irParaNovaDuvida() {
   const t = task(S.taskId);
@@ -1231,7 +1265,9 @@ function irParaNovaDuvida() {
 /* ---------- carga inicial ---------- */
 api("dadosIniciais").then(r => {
   A.eu = r.eu; A.faq = r.faq; A.duvidas = r.duvidas; A.carregado = true;
-  paintTabs(); if (TAB !== "guide") showTab(TAB);
+  let v = null; try { v = localStorage.getItem("gf_view"); } catch {}
+  A.view = A.eu.gestao ? (v === "analista" ? "analista" : "gestao") : "analista";
+  paintView(); paintTabs(); if (TAB !== "guide") showTab(TAB);
 }).catch(e => { A.erro = errMsg(e); if (TAB !== "guide") showTab(TAB); });
 </script>
 </body>

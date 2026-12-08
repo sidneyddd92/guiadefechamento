@@ -189,8 +189,8 @@ function faqParaCliente_(f) {
 }
 
 function duvidasVisiveis_(email, gestao) {
+  // todos da empresa veem as dúvidas da equipe (só leitura); apenas a Gestão responde
   return linhas_('duvidas')
-    .filter(function (d) { return gestao || normal_(d.autor) === email; })
     .map(function (d) { d.anexos = idsAnexos_(d.anexos); return d; })
     .sort(function (a, b) { return String(b.atualizadoEm).localeCompare(String(a.atualizadoEm)); });
 }
@@ -200,7 +200,7 @@ function listarDuvidas() {
   return duvidasVisiveis_(email, ehGestao_(email));
 }
 
-function podeVerDuvida_(d, email) { return d && (normal_(d.autor) === email || ehGestao_(email)); }
+function podeVerDuvida_(d, email) { return !!d && !!email; }
 
 function conversa(duvidaId) {
   const email = eu_();
@@ -213,18 +213,14 @@ function conversa(duvidaId) {
   return { duvida: d, mensagens: msgs };
 }
 
-/** Devolve um print como dados (a pasta não é compartilhada; o app mostra só a quem pode ver a dúvida). */
+/** Devolve um print como dados. Só entrega arquivos enviados por este app (nunca outro arquivo do Drive do dono). */
 function anexo(fileId) {
-  const email = eu_();
+  eu_();
   fileId = String(fileId);
-  const gestao = ehGestao_(email);
-  if (!gestao) {
-    const minhas = linhas_('duvidas').filter(function (d) { return normal_(d.autor) === email; });
-    const ids = {};
-    minhas.forEach(function (d) { ids[d.id] = true; idsAnexos_(d.anexos).forEach(function (a) { ids['f' + a] = true; }); });
-    linhas_('mensagens').forEach(function (m) { if (ids[m.duvidaId]) idsAnexos_(m.anexos).forEach(function (a) { ids['f' + a] = true; }); });
-    if (!ids['f' + fileId]) throw new Error('Print não encontrado.');
-  }
+  const ids = {};
+  linhas_('duvidas').forEach(function (d) { idsAnexos_(d.anexos).forEach(function (a) { ids['f' + a] = true; }); });
+  linhas_('mensagens').forEach(function (m) { idsAnexos_(m.anexos).forEach(function (a) { ids['f' + a] = true; }); });
+  if (!ids['f' + fileId]) throw new Error('Print não encontrado.');
   const blob = DriveApp.getFileById(fileId).getBlob();
   return { tipo: blob.getContentType(), dados: Utilities.base64Encode(blob.getBytes()) };
 }
@@ -248,7 +244,7 @@ function enviarDuvida(p) {
 }
 
 function enviarMensagem(duvidaId, textoMsg, arquivos) {
-  const email = eu_();
+  const email = exigirGestao_();
   const d = linhas_('duvidas').filter(function (x) { return x.id === String(duvidaId); })[0];
   if (!podeVerDuvida_(d, email)) throw new Error('Dúvida não encontrada.');
   const t = texto_(textoMsg);
