@@ -253,6 +253,10 @@ a.btn { display: inline-block; text-decoration: none; }
 .bubble .thumbs { gap: 10px; }
 .bubble .thumb { width: 300px; max-width: 100%; height: 210px; }
 .bubble .thumb img { object-fit: contain; background: var(--surface); }
+.bubble.question { max-width: 100%; align-self: stretch; background: var(--accent-soft); border-color: var(--accent-text); }
+.bubble.question .thumb { width: 360px; height: 240px; }
+.aviso-versao { margin: 0 0 16px; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--bad); background: var(--bad-soft); color: var(--ink); }
+.aviso-versao b { color: var(--bad); }
 .foot { margin-top: 28px; color: var(--muted); font-size: 12px; }
 </style>
 
@@ -838,6 +842,7 @@ $("toFeedback").onclick = () => { $("feedback").scrollIntoView({ behavior: "smoo
 /* Os dados ficam na Planilha e no Drive da empresa; a página conversa com o servidor (Código.gs)
    por google.script.run. Tudo que vem do servidor é texto de outras pessoas: sempre passa por esc(). */
 
+const VERSAO_PAGINA = "3"; // precisa ser igual à VERSAO do Código.gs
 const api = (fn, ...args) => new Promise((resolve, reject) => {
   if (!window.google || !google.script || !google.script.run) return reject(new Error("Abra o guia pelo endereço do app para usar esta parte."));
   google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args);
@@ -845,7 +850,7 @@ const api = (fn, ...args) => new Promise((resolve, reject) => {
 const errMsg = e => (e && e.message ? String(e.message).replace(/^Exception:\s*/, "") : "Algo deu errado. Tente de novo.");
 
 const A = {
-  eu: null, faq: [], duvidas: [], carregado: false, erro: "", view: "analista",
+  eu: null, faq: [], duvidas: [], carregado: false, erro: "", view: "analista", servidorAntigo: false,
   fq: { q: "", status: "todas", tarefa: "todas" }, editing: null, prefill: null, delArm: null, saving: false,
   df: { status: "abertas" }, sel: null, thread: null, threadErro: "",
   nova: { tarefa: "", demanda: "", refId: "", what: "", tried: "", files: [] },
@@ -903,6 +908,7 @@ $("lightbox").onclick = e => { if (e.target === $("lightbox")) $("lightClose").c
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("lightbox").hidden) $("lightClose").click(); });
 
 const estadoHtml = () => !A.carregado ? `<div class="panel placeholder-card">${A.erro ? esc(A.erro) : "Carregando…"}</div>` : "";
+const avisoVersao = () => A.servidorAntigo ? `<div class="aviso-versao"><b>O Código.gs publicado está desatualizado.</b> Substitua o Código.gs pelo arquivo mais recente, salve e publique uma nova versão (Implantar → Gerenciar implantações → lápis → Nova versão). Até lá, algumas partes podem não funcionar como o esperado.</div>` : "";
 
 /* ---------- FAQ ---------- */
 function faqMatches(e) {
@@ -973,7 +979,7 @@ function gestaoSalvar(chamada, ok) {
 function renderFaq() {
   const tarefas = ["todas", ...taskNames()];
   const gestao = G();
-  $("faq").innerHTML = estadoHtml() || `<div class="faq-grid">
+  $("faq").innerHTML = estadoHtml() || avisoVersao() + `<div class="faq-grid">
     <div class="stack">
       <section class="panel">
         <h2>FAQ Tasks 99</h2>
@@ -1091,7 +1097,7 @@ function renderDuvidas() {
   const gestao = G();
   if (!A.carregado) { $("duvidas").innerHTML = estadoHtml(); return; }
   const list = A.duvidas.filter(duvMatches);
-  $("duvidas").innerHTML = `<div class="duv-grid">
+  $("duvidas").innerHTML = avisoVersao() + `<div class="duv-grid">
     <section class="panel">
       <h2>${gestao ? "Dúvidas recebidas" : "Dúvidas da equipe"}</h2>
       ${gestao ? "" : `<p class="note" style="margin:-4px 0 10px">Veja as dúvidas em aberto antes de enviar a sua: talvez alguém já tenha perguntado.</p>`}
@@ -1133,7 +1139,7 @@ function threadHtml() {
       <span class="status ${CLS_DUV[d.status] || "wip"}">${STATUS_DUV[d.status] || d.status}</span>
       <span class="meta">${esc([d.tarefa, d.demanda && "Demanda: " + d.demanda, d.refId && "ID: " + d.refId].filter(Boolean).join(" · "))}</span>
     </div>
-    <div class="bubble mine-${souAutor}">
+    <div class="bubble question">
       <p class="who">${esc(souAutor ? "Você" : who(d.autor))} <span>${esc(fmtWhen(d.criadoEm))}</span></p>
       <h4>O que aconteceu</h4><p>${esc(d.oQueAconteceu)}</p>
       ${d.oQueVerificou ? `<h4>O que já verificou</h4><p>${esc(d.oQueVerificou)}</p>` : ""}
@@ -1265,6 +1271,7 @@ function irParaNovaDuvida() {
 /* ---------- carga inicial ---------- */
 api("dadosIniciais").then(r => {
   A.eu = r.eu; A.faq = r.faq; A.duvidas = r.duvidas; A.carregado = true;
+  A.servidorAntigo = r.versao !== VERSAO_PAGINA;
   let v = null; try { v = localStorage.getItem("gf_view"); } catch {}
   A.view = A.eu.gestao ? (v === "analista" ? "analista" : "gestao") : "analista";
   paintView(); paintTabs(); if (TAB !== "guide") showTab(TAB);

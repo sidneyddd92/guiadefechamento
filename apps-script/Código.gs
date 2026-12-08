@@ -10,6 +10,9 @@
  * Assim a planilha e a pasta ficam só com você, e cada pessoa é identificada pelo e-mail de trabalho.
  */
 
+/** Muda a cada atualização: a página confere se o servidor é da mesma versão que ela. */
+const VERSAO = '3';
+
 const ABAS = {
   faq:       { nome: 'FAQ',       colunas: ['id', 'titulo', 'tarefa', 'demanda', 'status', 'situacao', 'passos', 'obs', 'atualizado', 'autor', 'duvidaId'] },
   duvidas:   { nome: 'Duvidas',   colunas: ['id', 'criadoEm', 'autor', 'tarefa', 'demanda', 'refId', 'oQueAconteceu', 'oQueVerificou', 'anexos', 'status', 'atualizadoEm', 'faqId'] },
@@ -177,6 +180,7 @@ function dadosIniciais() {
   const email = eu_();
   const gestao = ehGestao_(email);
   return {
+    versao: VERSAO,
     eu: { email: email, gestao: gestao },
     faq: linhas_('faq').map(faqParaCliente_),
     duvidas: duvidasVisiveis_(email, gestao)
