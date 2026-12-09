@@ -258,6 +258,12 @@ a.btn { display: inline-block; text-decoration: none; }
 .aviso-versao { margin: 0 0 16px; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--bad); background: var(--bad-soft); color: var(--ink); }
 .aviso-versao b { color: var(--bad); }
 .faq-check { font-size: 13px !important; }
+.fb-anon { align-self: end; padding-bottom: 8px; }
+.fb-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.fb-item { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: var(--sunk); display: grid; gap: 8px; }
+.fb-item p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fb-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+.fb-head .meta { font-size: 12px; color: var(--muted); }
 .foot { margin-top: 28px; color: var(--muted); font-size: 12px; }
 </style>
 
@@ -281,19 +287,23 @@ a.btn { display: inline-block; text-decoration: none; }
     <button class="tab" role="tab" id="tabGuide" aria-selected="true" aria-controls="app">Guia de fechamento</button>
     <button class="tab" role="tab" id="tabFaq" aria-selected="false" aria-controls="faq">FAQ Tasks 99</button>
     <button class="tab" role="tab" id="tabDuv" aria-selected="false" aria-controls="duvidas">Dúvidas</button>
+    <button class="tab" role="tab" id="tabFb" aria-selected="false" aria-controls="fbRecebido" hidden>Feedback recebido</button>
   </nav>
   <div id="app"></div>
   <div id="faq" hidden></div>
   <div id="duvidas" hidden></div>
+  <div id="fbRecebido" hidden></div>
   <div class="lightbox" id="lightbox" role="dialog" aria-label="Print ampliado" hidden><button class="btn" id="lightClose" type="button">Fechar</button><img id="lightImg" alt="Print ampliado"></div>
   <section class="panel feedback" id="feedback">
     <h2>Feedback sobre o guia</h2>
-    <p class="note fb-intro">Achou um erro, tem uma sugestão ou ficou com dúvida? Escreva aqui. Só o responsável pelo projeto vê os comentários.</p>
-    <ul class="fb-steps">
-      <li>O formulário abre em uma nova aba.</li>
-      <li>O nome é opcional: deixe em branco para enviar anonimamente.</li>
-    </ul>
-    <div class="row"><a class="btn" id="fbOpen" href="https://docs.google.com/forms/d/e/1FAIpQLSdhf2VnlPM9CvOlfjw2pvUSvNHpUbdGa-Yzs9N_glF26GkE7w/viewform" target="_blank" rel="noopener noreferrer">Abrir formulário de feedback</a></div>
+    <p class="note fb-intro">Achou um erro, tem uma sugestão ou uma ideia nova? Escreva aqui. Só o responsável pelo projeto lê os comentários.</p>
+    <form class="form" id="fbForm">
+      <label>Tipo<select id="fbTipo"><option>Sugestão</option><option>Erro no guia</option><option>Ideia nova</option><option>Outro</option></select></label>
+      <label class="inline fb-anon"><input type="checkbox" id="fbAnon">Enviar anonimamente</label>
+      <label class="full">Comentário<textarea id="fbText" rows="4" placeholder="Ex.: no cenário X, a resposta da pergunta Y deveria ser…"></textarea></label>
+      <div class="row full"><button class="btn" type="submit" id="fbSend">Enviar feedback</button><span class="toast" id="fbMsg" aria-live="polite"></span></div>
+    </form>
+    <p class="note" id="fbNote">Junto com o comentário vai a aba e a tarefa que você estava vendo. Sem "anonimamente", vai também o seu e-mail de trabalho, para o responsável poder responder. Anônimo: o e-mail não é guardado.</p>
   </section>
   <p class="foot">Protótipo em teste. Encontrou algo errado no guia? Use o botão "Dar feedback". Dúvidas sobre tarefas vão na aba FAQ Tasks 99.</p>
 </div>
@@ -843,7 +853,7 @@ $("toFeedback").onclick = () => { $("feedback").scrollIntoView({ behavior: "smoo
 /* Os dados ficam na Planilha e no Drive da empresa; a página conversa com o servidor (Código.gs)
    por google.script.run. Tudo que vem do servidor é texto de outras pessoas: sempre passa por esc(). */
 
-const VERSAO_PAGINA = "4"; // precisa ser igual à VERSAO do Código.gs
+const VERSAO_PAGINA = "5"; // precisa ser igual à VERSAO do Código.gs
 const api = (fn, ...args) => new Promise((resolve, reject) => {
   if (!window.google || !google.script || !google.script.run) return reject(new Error("Abra o guia pelo endereço do app para usar esta parte."));
   google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args);
@@ -855,7 +865,7 @@ const A = {
   fq: { q: "", status: "todas", tarefa: "todas" }, editing: null, prefill: null, delArm: null, saving: false,
   df: { status: "abertas" }, sel: null, thread: null, threadErro: "",
   nova: { tarefa: "", demanda: "", refId: "", what: "", tried: "", files: [] },
-  msg: { text: "", files: [], faq: null }, imgs: {}
+  msg: { text: "", files: [], faq: null }, imgs: {}, fb: null, fbFiltro: "novo"
 };
 const STATUS_FAQ = { respondida: "Respondida", analise: "Em análise" };
 const STATUS_DUV = { em_analise: "Em análise", respondida: "Respondida", encerrada: "Encerrada" };
@@ -1243,6 +1253,8 @@ function openFaqEntry(id) {
 /* ---------- abas ---------- */
 function paintTabs() {
   const gestao = G();
+  $("tabFb").hidden = !(A.eu && A.eu.dono);
+  if (A.fb) { const n = A.fb.filter(f => f.status === "novo").length; $("tabFb").textContent = "Feedback recebido"; if (n) { const c = document.createElement("span"); c.className = "tab-count"; c.textContent = n; $("tabFb").append(" ", c); } }
   const novas = A.duvidas.filter(aberta).length;
   $("tabDuv").textContent = gestao ? "Dúvidas recebidas" : "Dúvidas da equipe";
   if (gestao && novas) { const b = document.createElement("span"); b.className = "tab-count"; b.textContent = novas; $("tabDuv").append(" ", b); }
@@ -1250,8 +1262,10 @@ function paintTabs() {
 let TAB = "guide";
 function showTab(which) {
   TAB = which;
-  [["tabGuide", "guide"], ["tabFaq", "faq"], ["tabDuv", "duvidas"]].forEach(([id, k]) => $(id).setAttribute("aria-selected", which === k));
-  $("app").hidden = which !== "guide"; $("faq").hidden = which !== "faq"; $("duvidas").hidden = which !== "duvidas";
+  [["tabGuide", "guide"], ["tabFaq", "faq"], ["tabDuv", "duvidas"], ["tabFb", "feedback"]].forEach(([id, k]) => $(id).setAttribute("aria-selected", which === k));
+  $("app").hidden = which !== "guide"; $("faq").hidden = which !== "faq"; $("duvidas").hidden = which !== "duvidas"; $("fbRecebido").hidden = which !== "feedback";
+  $("feedback").hidden = which === "feedback";
+  if (which === "feedback") renderFeedback();
   if (which === "faq") renderFaq();
   if (which === "duvidas") { renderDuvidas(); if (A.sel && !A.thread && A.carregado) abrirDuvida(A.sel); }
 }
@@ -1259,6 +1273,7 @@ function go(which) { showTab(which); window.scrollTo(0, 0); }
 $("tabGuide").onclick = () => go("guide");
 $("tabFaq").onclick = () => go("faq");
 $("tabDuv").onclick = () => go("duvidas");
+$("tabFb").onclick = () => go("feedback");
 showTab("guide");
 
 function paintView() {
@@ -1294,7 +1309,51 @@ api("dadosIniciais").then(r => {
   let v = null; try { v = localStorage.getItem("gf_view"); } catch {}
   A.view = A.eu.gestao ? (v === "analista" ? "analista" : "gestao") : "analista";
   paintView(); paintTabs(); if (TAB !== "guide") showTab(TAB);
+  if (A.eu.dono) api("listarFeedback").then(f => { A.fb = f; paintTabs(); if (TAB === "feedback") renderFeedback(); }).catch(() => {});
 }).catch(e => { A.erro = errMsg(e); if (TAB !== "guide") showTab(TAB); });
+
+/* ---------- feedback sobre o guia ---------- */
+$("toFeedback").onclick = () => { if (TAB === "feedback") go("guide"); $("feedback").scrollIntoView({ behavior: "smooth", block: "start" }); $("fbText").focus({ preventScroll: true }); };
+$("fbForm").onsubmit = ev => {
+  ev.preventDefault();
+  const say = (m, err) => { $("fbMsg").textContent = m; $("fbMsg").classList.toggle("err", !!err); };
+  const texto = $("fbText").value.trim();
+  if (!texto) return say("Escreva o seu comentário.", true);
+  const nomes = { guide: "Guia de fechamento", faq: "FAQ Tasks 99", duvidas: "Dúvidas" };
+  const t = task(S.taskId);
+  const contexto = [nomes[TAB] || TAB, TAB === "guide" && t ? t.name : ""].filter(Boolean).join(" · ");
+  $("fbSend").disabled = true; say("Enviando…");
+  api("enviarFeedback", { tipo: $("fbTipo").value, texto, anonimo: $("fbAnon").checked, contexto })
+    .then(() => {
+      $("fbSend").disabled = false; $("fbText").value = ""; say("Obrigado! Seu feedback foi enviado.");
+      if (A.eu && A.eu.dono) api("listarFeedback").then(f => { A.fb = f; paintTabs(); }).catch(() => {});
+    })
+    .catch(e => { $("fbSend").disabled = false; say(errMsg(e), true); });
+};
+const STATUS_FB = { novo: "Novo", lido: "Lido", resolvido: "Resolvido" };
+function renderFeedback() {
+  const box = $("fbRecebido");
+  if (!A.fb) { box.innerHTML = `<div class="panel placeholder-card">Carregando…</div>`; return; }
+  const lista = A.fb.filter(f => A.fbFiltro === "todos" || f.status === A.fbFiltro);
+  box.innerHTML = `<section class="panel">
+    <h2>Feedback recebido</h2>
+    <p class="note" style="margin:-4px 0 10px">Só você vê esta aba. Os comentários também ficam na aba "Feedback" da planilha.</p>
+    <div class="chips" role="group" aria-label="Filtrar feedback">${[["novo", "Novos"], ["lido", "Lidos"], ["resolvido", "Resolvidos"], ["todos", "Todos"]].map(([k, v]) =>
+      `<button class="chip" type="button" data-fbf="${k}" aria-pressed="${A.fbFiltro === k}">${v}</button>`).join("")}</div>
+    <ul class="fb-list">${lista.length ? lista.map(f => `<li class="fb-item">
+      <div class="fb-head"><span class="status ${f.status === "novo" ? "new" : f.status === "lido" ? "wip" : "ok"}">${STATUS_FB[f.status] || esc(f.status)}</span>
+        <strong>${esc(f.tipo)}</strong><span class="meta">${esc([f.autor ? who(f.autor) : "Anônimo", f.contexto, fmtWhen(f.criadoEm)].filter(Boolean).join(" · "))}</span></div>
+      <p>${esc(f.texto)}</p>
+      <label class="inline-select">Marcar como<select data-fbs="${esc(f.id)}">${Object.entries(STATUS_FB).map(([k, v]) => `<option value="${k}"${k === f.status ? " selected" : ""}>${v}</option>`).join("")}</select></label>
+    </li>`).join("") : `<li class="empty">${A.fb.length ? "Nada neste filtro." : "Nenhum feedback ainda."}</li>`}</ul>
+  </section>`;
+  box.querySelectorAll("[data-fbf]").forEach(b => b.onclick = () => { A.fbFiltro = b.dataset.fbf; renderFeedback(); });
+  box.querySelectorAll("[data-fbs]").forEach(sel => sel.onchange = () => {
+    sel.disabled = true;
+    api("mudarStatusFeedback", sel.dataset.fbs, sel.value).then(f => { A.fb = f; paintTabs(); renderFeedback(); })
+      .catch(() => { sel.disabled = false; });
+  });
+}
 </script>
 </body>
 </html>

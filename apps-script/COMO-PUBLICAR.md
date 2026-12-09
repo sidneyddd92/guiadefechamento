@@ -3,7 +3,7 @@
 Esta versão do guia roda no Google Workspace da empresa, como o Quality Insights.
 Cada pessoa entra com a conta de trabalho, e os dados ficam no seu Google Drive:
 
-- uma **Planilha** chamada "Guia de Fechamento - Dados", com as abas FAQ, Duvidas, Mensagens e Gestao;
+- uma **Planilha** chamada "Guia de Fechamento - Dados", com as abas FAQ, Duvidas, Mensagens, Gestao e Feedback;
 - uma **pasta** chamada "Guia de Fechamento - Prints", com os prints enviados.
 
 As duas são criadas automaticamente no passo 4.
@@ -47,5 +47,6 @@ O link continua o mesmo.
 - A planilha e a pasta ficam no **seu** Drive e não são compartilhadas: as pessoas só veem os dados pelo app. Para a Gestão abrir a planilha direto, compartilhe com ela.
   Se o app for passar para outra pessoa ou área, transfira o projeto, a planilha e a pasta.
 - A pasta de prints guarda dados de lojas e clientes: siga as regras de dados da empresa.
-- O botão "Dar feedback" continua abrindo o Google Form de feedback.
+- **Feedback:** o botão "Dar feedback" leva a um formulário dentro do próprio app. Os comentários ficam na aba **Feedback** da planilha e na aba **Feedback recebido** do app, que só o responsável pelo app (quem publicou) vê. Quem marca "Enviar anonimamente" não tem o e-mail gravado.
+- Se alguma aba da planilha for apagada sem querer, o app recria a aba (vazia) na próxima vez que for aberto.
 - Para juntar ao Quality Insights, quem mantém aquele projeto pode copiar estes dois arquivos para lá. Como os dois projetos têm uma função `doGet`, a página precisa virar uma seção do Quality Insights em vez de um app separado.

@@ -11,14 +11,19 @@
  */
 
 /** Muda a cada atualização: a página confere se o servidor é da mesma versão que ela. */
-const VERSAO = '4';
+const VERSAO = '5';
+/** Muda quando a planilha ganha abas ou colunas novas: o app recria o que faltar sozinho. */
+const ESQUEMA = '2';
 
 const ABAS = {
   faq:       { nome: 'FAQ',       colunas: ['id', 'titulo', 'tarefa', 'demanda', 'status', 'situacao', 'passos', 'obs', 'atualizado', 'autor', 'duvidaId'] },
   duvidas:   { nome: 'Duvidas',   colunas: ['id', 'criadoEm', 'autor', 'tarefa', 'demanda', 'refId', 'oQueAconteceu', 'oQueVerificou', 'anexos', 'status', 'atualizadoEm', 'faqId'] },
   mensagens: { nome: 'Mensagens', colunas: ['id', 'duvidaId', 'criadoEm', 'autor', 'texto', 'anexos'] },
-  gestao:    { nome: 'Gestao',    colunas: ['email', 'observacao'] }
+  gestao:    { nome: 'Gestao',    colunas: ['email', 'observacao'] },
+  feedback:  { nome: 'Feedback',  colunas: ['id', 'criadoEm', 'autor', 'tipo', 'contexto', 'texto', 'status'] }
 };
+const TIPOS_FEEDBACK = ['Sugestão', 'Erro no guia', 'Ideia nova', 'Outro'];
+const STATUS_FEEDBACK = ['novo', 'lido', 'resolvido'];
 const STATUS_FAQ = ['analise', 'respondida'];
 const STATUS_DUVIDA = ['em_analise', 'respondida', 'encerrada']; // 'nova' só existe em dúvidas antigas e conta como Em análise
 const TIPOS_IMAGEM = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
@@ -68,20 +73,26 @@ function configurar() {
   if (dono && !linhas_('gestao').some(function (g) { return normal_(g.email) === normal_(dono); })) {
     adicionar_('gestao', { email: dono, observacao: 'Responsável pelo app' });
   }
+  props.setProperty('ESQUEMA', ESQUEMA);
   Logger.log('Planilha: ' + planilha.getUrl());
   return planilha.getUrl();
 }
 
 function configurarSeNecessario_() {
   const props = PropertiesService.getScriptProperties();
-  if (!props.getProperty('PLANILHA_ID') || !props.getProperty('PASTA_ID')) configurar();
+  if (!props.getProperty('PLANILHA_ID') || !props.getProperty('PASTA_ID') || props.getProperty('ESQUEMA') !== ESQUEMA) configurar();
 }
 
 /* ---------- planilha ---------- */
 
 function aba_(chave) {
   const id = PropertiesService.getScriptProperties().getProperty('PLANILHA_ID');
-  return SpreadsheetApp.openById(id).getSheetByName(ABAS[chave].nome);
+  let aba = SpreadsheetApp.openById(id).getSheetByName(ABAS[chave].nome);
+  if (!aba) { // aba apagada ou ainda não criada: recria as que faltarem
+    configurar();
+    aba = SpreadsheetApp.openById(id).getSheetByName(ABAS[chave].nome);
+  }
+  return aba;
 }
 
 function linhas_(chave) {
@@ -140,6 +151,8 @@ function ehGestao_(email) {
   return listaGestao_.indexOf(email) >= 0;
 }
 
+function ehDono_(email) { return email === normal_(Session.getEffectiveUser().getEmail()); }
+
 function exigirGestao_() {
   const email = eu_();
   if (!ehGestao_(email)) throw new Error('Apenas a Gestão pode fazer isso.');
@@ -181,7 +194,7 @@ function dadosIniciais() {
   const gestao = ehGestao_(email);
   return {
     versao: VERSAO,
-    eu: { email: email, gestao: gestao },
+    eu: { email: email, gestao: gestao, dono: ehDono_(email) },
     faq: linhas_('faq').map(faqParaCliente_),
     duvidas: duvidasVisiveis_(email, gestao)
   };
@@ -320,4 +333,32 @@ function excluirFaq(id) {
   exigirGestao_();
   comTrava_(function () { excluir_('faq', id); });
   return linhas_('faq').map(faqParaCliente_);
+}
+
+/* ---------- feedback sobre o guia (só o responsável pelo app lê) ---------- */
+
+function enviarFeedback(f) {
+  const email = eu_();
+  f = f || {};
+  const item = {
+    id: novoId_(), criadoEm: agora_(),
+    autor: f.anonimo ? '' : email, // anônimo: o e-mail não é gravado
+    tipo: TIPOS_FEEDBACK.indexOf(f.tipo) >= 0 ? f.tipo : 'Outro',
+    contexto: texto_(f.contexto, 200), texto: texto_(f.texto), status: 'novo'
+  };
+  if (!item.texto) throw new Error('Escreva o seu comentário.');
+  comTrava_(function () { adicionar_('feedback', item); });
+  return true;
+}
+
+function listarFeedback() {
+  if (!ehDono_(eu_())) throw new Error('Só o responsável pelo app vê o feedback.');
+  return linhas_('feedback').sort(function (a, b) { return String(b.criadoEm).localeCompare(String(a.criadoEm)); });
+}
+
+function mudarStatusFeedback(id, status) {
+  if (!ehDono_(eu_())) throw new Error('Só o responsável pelo app vê o feedback.');
+  if (STATUS_FEEDBACK.indexOf(status) < 0) throw new Error('Status inválido.');
+  comTrava_(function () { atualizar_('feedback', id, { status: status }); });
+  return listarFeedback();
 }
