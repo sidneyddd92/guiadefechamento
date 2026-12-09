@@ -37,6 +37,14 @@ As duas são criadas automaticamente no passo 4.
 - **QA/Gestão:** veem tudo na aba **Dúvidas recebidas** (com o número de dúvidas esperando resposta) e respondem com texto e prints. Ao responder, a dúvida fica **Respondida** e, com a caixinha **"Incluir no FAQ"** marcada (padrão), a pergunta e a resposta vão para o FAQ automaticamente. Desmarque a caixinha quando a resposta não deve ir para o FAQ. Se a pergunta já estiver no FAQ, a caixinha vem desmarcada; marque para trocar o passo a passo pela nova resposta. Título e passos podem ser ajustados depois com **Editar** no FAQ.
 - **Ver como (no topo):** para demonstrações, quem é da Gestão pode alternar entre a visão de **Analista** e a de **QA/Gestão**. Para quem não está na lista da Gestão, a opção QA/Gestão fica desativada, e o servidor também recusa respostas e publicações dessas pessoas.
 
+## Link para apresentações (só a visão de analista)
+
+Acrescente `?visao=analista` no fim do link do app, por exemplo:
+`https://script.google.com/a/99app.com/macros/s/SEU-ID/exec?visao=analista`
+
+Nesse link não aparecem o seletor "Ver como", os controles da Gestão nem a aba Feedback recebido, nem para o responsável.
+Tudo o mais funciona como para um analista. O link normal continua igual.
+
 ## Atualizar depois de mudar o código
 
 Cole o código novo e vá em **Implantar** → **Gerenciar implantações** → ícone de lápis → em "Versão", escolha **Nova versão** → **Implantar**.

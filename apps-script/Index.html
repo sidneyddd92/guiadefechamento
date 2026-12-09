@@ -861,7 +861,7 @@ const api = (fn, ...args) => new Promise((resolve, reject) => {
 const errMsg = e => (e && e.message ? String(e.message).replace(/^Exception:\s*/, "") : "Algo deu errado. Tente de novo.");
 
 const A = {
-  eu: null, faq: [], duvidas: [], carregado: false, erro: "", view: "analista", servidorAntigo: false,
+  eu: null, faq: [], duvidas: [], carregado: false, erro: "", view: "analista", servidorAntigo: false, soAnalista: false,
   fq: { q: "", status: "todas", tarefa: "todas" }, editing: null, prefill: null, delArm: null, saving: false,
   df: { status: "abertas" }, sel: null, thread: null, threadErro: "",
   nova: { tarefa: "", demanda: "", refId: "", what: "", tried: "", files: [] },
@@ -874,7 +874,7 @@ const statusDuv = s => STATUS_DUV[s === "nova" ? "em_analise" : s] || s; // "nov
 const aberta = d => d.status === "nova" || d.status === "em_analise";
 const OUTRA = "Outra / nova demanda";
 /* Visão escolhida no topo (para demonstração). O servidor confere de verdade quem é da Gestão. */
-const G = () => !!(A.eu && A.eu.gestao && A.view === "gestao");
+const G = () => !A.soAnalista && !!(A.eu && A.eu.gestao && A.view === "gestao");
 const taskNames = () => [...data.tasks.map(t => t.name), OUTRA];
 const fmtDate = iso => { const [y, m, d] = String(iso || "").slice(0, 10).split("-"); return d ? `${d}/${m}/${y}` : ""; };
 const fmtWhen = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("pt-BR") + " " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); };
@@ -1253,7 +1253,7 @@ function openFaqEntry(id) {
 /* ---------- abas ---------- */
 function paintTabs() {
   const gestao = G();
-  $("tabFb").hidden = !(A.eu && A.eu.dono);
+  $("tabFb").hidden = A.soAnalista || !(A.eu && A.eu.dono);
   if (A.fb) { const n = A.fb.filter(f => f.status === "novo").length; $("tabFb").textContent = "Feedback recebido"; if (n) { const c = document.createElement("span"); c.className = "tab-count"; c.textContent = n; $("tabFb").append(" ", c); } }
   const novas = A.duvidas.filter(aberta).length;
   $("tabDuv").textContent = gestao ? "Dúvidas recebidas" : "Dúvidas da equipe";
@@ -1277,6 +1277,7 @@ $("tabFb").onclick = () => go("feedback");
 showTab("guide");
 
 function paintView() {
+  document.querySelector(".viewsel").hidden = A.soAnalista;
   const pode = !!(A.eu && A.eu.gestao);
   $("vAnalista").setAttribute("aria-pressed", A.view !== "gestao");
   $("vGestao").setAttribute("aria-pressed", A.view === "gestao");
@@ -1294,6 +1295,20 @@ $("vAnalista").onclick = () => setView("analista");
 $("vGestao").onclick = () => setView("gestao");
 paintView();
 
+/* Link de apresentação: o endereço do app com ?visao=analista mostra só a visão de analista,
+   sem o seletor "Ver como", sem controles da Gestão e sem a aba Feedback recebido. */
+function modoSoAnalista() {
+  A.soAnalista = true; A.view = "analista"; A.editing = null; A.prefill = null;
+  paintView(); paintTabs();
+  if (TAB === "feedback") TAB = "guide";
+  showTab(TAB);
+}
+try {
+  if (window.google && google.script && google.script.url) google.script.url.getLocation(loc => {
+    if (((loc && loc.parameter) || {}).visao === "analista") modoSoAnalista();
+  });
+} catch {}
+
 /* "Avise o QA" no guia leva para o envio de dúvidas, com a tarefa já escolhida */
 function irParaNovaDuvida() {
   const t = task(S.taskId);
@@ -1307,9 +1322,9 @@ api("dadosIniciais").then(r => {
   A.eu = r.eu; A.faq = r.faq; A.duvidas = r.duvidas; A.carregado = true;
   A.servidorAntigo = r.versao !== VERSAO_PAGINA;
   let v = null; try { v = localStorage.getItem("gf_view"); } catch {}
-  A.view = A.eu.gestao ? (v === "analista" ? "analista" : "gestao") : "analista";
+  A.view = A.eu.gestao && !A.soAnalista ? (v === "analista" ? "analista" : "gestao") : "analista";
   paintView(); paintTabs(); if (TAB !== "guide") showTab(TAB);
-  if (A.eu.dono) api("listarFeedback").then(f => { A.fb = f; paintTabs(); if (TAB === "feedback") renderFeedback(); }).catch(() => {});
+  if (A.eu.dono && !A.soAnalista) api("listarFeedback").then(f => { A.fb = f; paintTabs(); if (TAB === "feedback") renderFeedback(); }).catch(() => {});
 }).catch(e => { A.erro = errMsg(e); if (TAB !== "guide") showTab(TAB); });
 
 /* ---------- feedback sobre o guia ---------- */
