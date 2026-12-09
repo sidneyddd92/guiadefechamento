@@ -11,7 +11,7 @@
  */
 
 /** Muda a cada atualização: a página confere se o servidor é da mesma versão que ela. */
-const VERSAO = '3';
+const VERSAO = '4';
 
 const ABAS = {
   faq:       { nome: 'FAQ',       colunas: ['id', 'titulo', 'tarefa', 'demanda', 'status', 'situacao', 'passos', 'obs', 'atualizado', 'autor', 'duvidaId'] },
@@ -20,7 +20,7 @@ const ABAS = {
   gestao:    { nome: 'Gestao',    colunas: ['email', 'observacao'] }
 };
 const STATUS_FAQ = ['analise', 'respondida'];
-const STATUS_DUVIDA = ['nova', 'em_analise', 'respondida', 'encerrada'];
+const STATUS_DUVIDA = ['em_analise', 'respondida', 'encerrada']; // 'nova' só existe em dúvidas antigas e conta como Em análise
 const TIPOS_IMAGEM = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 const MAX_ANEXOS = 3;
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -237,7 +237,7 @@ function enviarDuvida(p) {
   const duvida = {
     id: novoId_(), criadoEm: agora_(), autor: email, tarefa: texto_(p.tarefa, 120), demanda: texto_(p.demanda, 120),
     refId: texto_(p.refId, 120), oQueAconteceu: texto_(p.oQueAconteceu), oQueVerificou: texto_(p.oQueVerificou),
-    anexos: '', status: 'nova', atualizadoEm: '', faqId: ''
+    anexos: '', status: 'em_analise', atualizadoEm: '', faqId: ''
   };
   if (!duvida.tarefa || !duvida.oQueAconteceu) throw new Error('Preencha a tarefa e o que aconteceu.');
   duvida.anexos = salvarAnexos_(p.anexos, 'duvida-' + duvida.id).join(',');
@@ -247,7 +247,11 @@ function enviarDuvida(p) {
   return duvida;
 }
 
-function enviarMensagem(duvidaId, textoMsg, arquivos) {
+/**
+ * Resposta da Gestão. A dúvida passa para Respondida e, salvo se `incluirFaq` for false,
+ * a pergunta e esta resposta entram (ou são atualizadas) no FAQ como Respondida.
+ */
+function enviarMensagem(duvidaId, textoMsg, arquivos, incluirFaq) {
   const email = exigirGestao_();
   const d = linhas_('duvidas').filter(function (x) { return x.id === String(duvidaId); })[0];
   if (!podeVerDuvida_(d, email)) throw new Error('Dúvida não encontrada.');
@@ -258,10 +262,27 @@ function enviarMensagem(duvidaId, textoMsg, arquivos) {
   comTrava_(function () {
     adicionar_('mensagens', msg);
     const alt = { atualizadoEm: msg.criadoEm };
-    if (ehGestao_(email) && email !== normal_(d.autor) && d.status === 'nova') alt.status = 'em_analise';
+    if (d.status !== 'encerrada') alt.status = 'respondida';
+    if (incluirFaq !== false && t) {
+      const passos = t.split('\n').map(function (l) { return l.trim(); }).filter(Boolean).join('\n');
+      const existente = d.faqId && linhaDoId_('faq', d.faqId) > 0;
+      if (existente) {
+        // a resposta mais recente passa a ser o "Como proceder" da pergunta no FAQ
+        atualizar_('faq', d.faqId, { passos: passos, status: 'respondida', atualizado: agora_().slice(0, 10), autor: email });
+      } else {
+        const titulo = String(d.oQueAconteceu).split('\n')[0].slice(0, 160);
+        const faq = { id: novoId_(), titulo: titulo, tarefa: d.tarefa, demanda: d.demanda, status: 'respondida',
+          situacao: [d.oQueAconteceu, d.oQueVerificou ? 'O que já foi verificado: ' + d.oQueVerificou : ''].filter(Boolean).join('\n\n'),
+          passos: passos, obs: '', atualizado: agora_().slice(0, 10), autor: email, duvidaId: d.id };
+        adicionar_('faq', faq);
+        alt.faqId = faq.id;
+      }
+    }
     atualizar_('duvidas', d.id, alt);
   });
-  return conversa(d.id);
+  const r = conversa(d.id);
+  r.faq = linhas_('faq').map(faqParaCliente_);
+  return r;
 }
 
 /* ---------- ações da Gestão ---------- */

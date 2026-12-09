@@ -33,8 +33,8 @@ As duas são criadas automaticamente no passo 4.
 
 ## Como cada um usa
 
-- **Analistas:** procuram no FAQ; se não encontrarem, enviam a dúvida com prints (opcionais, até 3, até 5 MB cada). Na aba **Dúvidas da equipe** veem as dúvidas de todos (para não repetir perguntas) e acompanham as respostas, mas não respondem.
-- **QA/Gestão:** veem tudo na aba **Dúvidas recebidas** (com o número de dúvidas novas), respondem com texto e prints, mudam o status e usam **Publicar no FAQ** para transformar a dúvida numa pergunta do FAQ. Publicada como "Respondida", a dúvida também fica Respondida.
+- **Analistas:** procuram no FAQ; se não encontrarem, enviam a dúvida com prints (opcionais, até 3, até 5 MB cada). A dúvida entra na hora como **Em análise** e já aparece no FAQ assim, para ninguém perguntar de novo. Na aba **Dúvidas da equipe** veem as dúvidas de todos e acompanham as respostas, mas não respondem.
+- **QA/Gestão:** veem tudo na aba **Dúvidas recebidas** (com o número de dúvidas esperando resposta) e respondem com texto e prints. Ao responder, a dúvida fica **Respondida** e, com a caixinha **"Incluir no FAQ"** marcada (padrão), a pergunta e a resposta vão para o FAQ automaticamente. Desmarque a caixinha quando a resposta não deve ir para o FAQ. Se a pergunta já estiver no FAQ, a caixinha vem desmarcada; marque para trocar o passo a passo pela nova resposta. Título e passos podem ser ajustados depois com **Editar** no FAQ.
 - **Ver como (no topo):** para demonstrações, quem é da Gestão pode alternar entre a visão de **Analista** e a de **QA/Gestão**. Para quem não está na lista da Gestão, a opção QA/Gestão fica desativada, e o servidor também recusa respostas e publicações dessas pessoas.
 
 ## Atualizar depois de mudar o código

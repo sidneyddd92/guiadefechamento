@@ -257,6 +257,7 @@ a.btn { display: inline-block; text-decoration: none; }
 .bubble.question .thumb { width: 360px; height: 240px; }
 .aviso-versao { margin: 0 0 16px; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--bad); background: var(--bad-soft); color: var(--ink); }
 .aviso-versao b { color: var(--bad); }
+.faq-check { font-size: 13px !important; }
 .foot { margin-top: 28px; color: var(--muted); font-size: 12px; }
 </style>
 
@@ -842,7 +843,7 @@ $("toFeedback").onclick = () => { $("feedback").scrollIntoView({ behavior: "smoo
 /* Os dados ficam na Planilha e no Drive da empresa; a página conversa com o servidor (Código.gs)
    por google.script.run. Tudo que vem do servidor é texto de outras pessoas: sempre passa por esc(). */
 
-const VERSAO_PAGINA = "3"; // precisa ser igual à VERSAO do Código.gs
+const VERSAO_PAGINA = "4"; // precisa ser igual à VERSAO do Código.gs
 const api = (fn, ...args) => new Promise((resolve, reject) => {
   if (!window.google || !google.script || !google.script.run) return reject(new Error("Abra o guia pelo endereço do app para usar esta parte."));
   google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args);
@@ -854,11 +855,13 @@ const A = {
   fq: { q: "", status: "todas", tarefa: "todas" }, editing: null, prefill: null, delArm: null, saving: false,
   df: { status: "abertas" }, sel: null, thread: null, threadErro: "",
   nova: { tarefa: "", demanda: "", refId: "", what: "", tried: "", files: [] },
-  msg: { text: "", files: [] }, imgs: {}
+  msg: { text: "", files: [], faq: null }, imgs: {}
 };
 const STATUS_FAQ = { respondida: "Respondida", analise: "Em análise" };
-const STATUS_DUV = { nova: "Nova", em_analise: "Em análise", respondida: "Respondida", encerrada: "Encerrada" };
-const CLS_DUV = { nova: "new", em_analise: "wip", respondida: "ok", encerrada: "off" };
+const STATUS_DUV = { em_analise: "Em análise", respondida: "Respondida", encerrada: "Encerrada" };
+const CLS_DUV = { nova: "wip", em_analise: "wip", respondida: "ok", encerrada: "off" };
+const statusDuv = s => STATUS_DUV[s === "nova" ? "em_analise" : s] || s; // "nova" vem de dúvidas antigas
+const aberta = d => d.status === "nova" || d.status === "em_analise";
 const OUTRA = "Outra / nova demanda";
 /* Visão escolhida no topo (para demonstração). O servidor confere de verdade quem é da Gestão. */
 const G = () => !!(A.eu && A.eu.gestao && A.view === "gestao");
@@ -911,6 +914,14 @@ const estadoHtml = () => !A.carregado ? `<div class="panel placeholder-card">${A
 const avisoVersao = () => A.servidorAntigo ? `<div class="aviso-versao"><b>O Código.gs publicado está desatualizado.</b> Substitua o Código.gs pelo arquivo mais recente, salve e publique uma nova versão (Implantar → Gerenciar implantações → lápis → Nova versão). Até lá, algumas partes podem não funcionar como o esperado.</div>` : "";
 
 /* ---------- FAQ ---------- */
+/* O FAQ mostra as perguntas publicadas e, como "Em análise", as dúvidas ainda sem resposta. */
+function itensFaq() {
+  const abertas = A.duvidas.filter(d => aberta(d) && !d.faqId).map(d => ({
+    id: "d-" + d.id, duvidaId: d.id, aberta: true, titulo: firstLine(d.oQueAconteceu), tarefa: d.tarefa, demanda: d.demanda,
+    status: "analise", situacao: [d.oQueAconteceu, d.oQueVerificou && "O que já foi verificado: " + d.oQueVerificou].filter(Boolean).join("\n\n"),
+    passos: [], obs: "", atualizado: String(d.criadoEm).slice(0, 10) }));
+  return [...A.faq, ...abertas];
+}
 function faqMatches(e) {
   if (A.fq.status !== "todas" && e.status !== A.fq.status) return false;
   if (A.fq.tarefa !== "todas" && e.tarefa !== A.fq.tarefa) return false;
@@ -928,19 +939,22 @@ function entryHtml(e) {
       ${steps.length ? `<ol class="faq-steps">${steps.map(p => `<li>${esc(p)}</li>`).join("")}</ol>`
         : `<p class="blank">A Gestão, o QA e o Treinamento estão analisando este caso. O passo a passo aparece aqui assim que for publicado.</p>`}
       ${e.obs ? `<h4>Observações</h4><p>${esc(e.obs)}</p>` : ""}
-      ${G() ? `<div class="row"><button class="btn ghost" type="button" data-fedit="${esc(e.id)}">Editar</button>
+      ${e.aberta ? `<div class="row"><button class="link" type="button" data-fopen="${esc(e.duvidaId)}">Ver a dúvida na aba Dúvidas</button></div>` : ""}
+      ${G() && !e.aberta ? `<div class="row"><button class="btn ghost" type="button" data-fedit="${esc(e.id)}">Editar</button>
         <button class="btn danger" type="button" data-fdel="${esc(e.id)}">${A.delArm === e.id ? "Confirmar exclusão" : "Excluir"}</button></div>` : ""}
     </div></details>`;
 }
 function renderFaqList() {
   if (!$("faqList")) return;
-  const list = A.faq.filter(faqMatches).sort((a, b) => (a.status === b.status ? 0 : a.status === "analise" ? -1 : 1) || String(b.atualizado).localeCompare(String(a.atualizado)));
+  const todos = itensFaq();
+  const list = todos.filter(faqMatches).sort((a, b) => (a.status === b.status ? 0 : a.status === "analise" ? -1 : 1) || String(b.atualizado).localeCompare(String(a.atualizado)));
   const open = new Set([...document.querySelectorAll(".faq-item[open]")].map(d => d.dataset.entry));
   $("faqList").innerHTML = list.length ? list.map(entryHtml).join("")
-    : `<div class="panel placeholder-card">${A.faq.length ? "Nenhuma pergunta encontrada com esses filtros. Tente outras palavras ou envie a sua dúvida ao lado."
+    : `<div class="panel placeholder-card">${todos.length ? "Nenhuma pergunta encontrada com esses filtros. Tente outras palavras ou envie a sua dúvida ao lado."
       : "Ainda não há perguntas publicadas. Encontrou uma situação sem resposta? Envie a sua dúvida ao lado."}</div>`;
   open.forEach(id => { const d = document.querySelector(`.faq-item[data-entry="${CSS.escape(id)}"]`); if (d) d.open = true; });
-  $("faqCount").textContent = A.faq.length ? `${list.length} de ${A.faq.length} ${A.faq.length === 1 ? "pergunta" : "perguntas"}` : "";
+  $("faqCount").textContent = todos.length ? `${list.length} de ${todos.length} ${todos.length === 1 ? "pergunta" : "perguntas"}` : "";
+  document.querySelectorAll("[data-fopen]").forEach(b => b.onclick = () => { A.df.status = "abertas"; go("duvidas"); abrirDuvida(b.dataset.fopen); });
   document.querySelectorAll("[data-fedit]").forEach(b => b.onclick = () => { A.editing = b.dataset.fedit; A.prefill = null; A.delArm = null; renderFaq(); $("eTitulo").focus(); });
   document.querySelectorAll("[data-fdel]").forEach(b => b.onclick = () => {
     const id = b.dataset.fdel;
@@ -995,7 +1009,7 @@ function renderFaq() {
       ${gestao ? `<section class="panel gestao">
         <span class="gestao-tag">Gestão</span>
         <h2>${A.editing ? (A.editing === "new" ? "Nova pergunta no FAQ" : "Editar pergunta") : "Publicar no FAQ"}</h2>
-        ${A.editing ? editorHtml() : `<p class="note" style="margin:0 0 10px">Cadastre uma pergunta como "Em análise" para a equipe saber que já está sendo tratada, e publique o passo a passo quando estiver definido. Dá para criar a partir de uma dúvida, na aba Dúvidas.</p>
+        ${A.editing ? editorHtml() : `<p class="note" style="margin:0 0 10px">As respostas dadas na aba Dúvidas entram aqui automaticamente. Use "+ Nova pergunta" para orientações que não vieram de uma dúvida, e "Editar" para ajustar o título ou o passo a passo de uma pergunta publicada.</p>
           <button class="btn" type="button" id="faqNew">+ Nova pergunta</button>`}
         <p class="toast" id="gestaoMsg" aria-live="polite"></p>
       </section>` : ""}
@@ -1078,7 +1092,7 @@ function wireNovaDuvida() {
         A.nova = { tarefa: "", demanda: "", refId: "", what: "", tried: "", files: [] };
         A.duvidas = [d, ...A.duvidas.filter(x => x.id !== d.id)];
         A.sel = d.id; A.thread = { duvida: d, mensagens: [] };
-        A.df.status = "abertas"; A.flash = "Dúvida enviada. A Gestão vai responder aqui.";
+        A.df.status = "abertas"; A.flash = "Dúvida enviada. Ela já aparece como Em análise, aqui e no FAQ Tasks 99. A Gestão vai responder nesta conversa.";
         go("duvidas");
       })
       .catch(e => { A.saving = false; paint(); say(errMsg(e), true); });
@@ -1088,7 +1102,7 @@ function wireNovaDuvida() {
 
 /* ---------- Dúvidas (conversa com a Gestão) ---------- */
 function duvMatches(d) {
-  if (A.df.status === "abertas") return d.status === "nova" || d.status === "em_analise";
+  if (A.df.status === "abertas") return aberta(d);
   if (A.df.status === "todas") return true;
   if (A.df.status === "minhas") return A.eu && String(d.autor).toLowerCase() === A.eu.email;
   return d.status === A.df.status;
@@ -1105,7 +1119,7 @@ function renderDuvidas() {
         `<button class="chip" type="button" data-dstatus="${k}" aria-pressed="${A.df.status === k}">${v}</button>`).join("")}</div>
       <div class="row"><button class="link" type="button" id="dRefresh">Atualizar lista</button><span class="why" id="dRefreshMsg"></span></div>
       <ul class="duv-list">${list.length ? list.map(d => `<li><button type="button" data-duv="${esc(d.id)}" aria-current="${A.sel === d.id}">
-          <span class="status ${CLS_DUV[d.status] || "wip"}">${STATUS_DUV[d.status] || d.status}</span>
+          <span class="status ${CLS_DUV[d.status] || "wip"}">${statusDuv(d.status)}</span>
           <strong>${esc(firstLine(d.oQueAconteceu))}</strong>
           <small>${esc([d.tarefa, d.demanda, A.eu && String(d.autor).toLowerCase() === A.eu.email ? "você" : who(d.autor), fmtWhen(d.atualizadoEm)].filter(Boolean).join(" · "))}</small></button></li>`).join("")
         : `<li class="empty">${A.duvidas.length ? "Nenhuma dúvida neste filtro." : gestao ? "Nenhuma dúvida recebida ainda." : "Ainda não há dúvidas. Envie a sua pela aba FAQ Tasks 99."}</li>`}</ul>
@@ -1123,7 +1137,7 @@ function renderDuvidas() {
   wireThread();
 }
 function abrirDuvida(id) {
-  A.sel = id; A.thread = null; A.threadErro = ""; A.msg = { text: "", files: [] };
+  A.sel = id; A.thread = null; A.threadErro = ""; A.msg = { text: "", files: [], faq: null };
   renderDuvidas();
   api("conversa", id).then(t => { if (A.sel === id) { A.thread = t; renderDuvidas(); } })
     .catch(e => { A.threadErro = errMsg(e); renderDuvidas(); });
@@ -1133,10 +1147,10 @@ function threadHtml() {
   if (A.threadErro) return `<div class="placeholder-card">${esc(A.threadErro)}</div>`;
   if (!A.thread) return `<div class="placeholder-card">Carregando conversa…</div>`;
   const d = A.thread.duvida, gestao = G(), souAutor = A.eu && A.eu.email === String(d.autor).toLowerCase();
-  const aberta = d.status !== "encerrada";
+  const naoEncerrada = d.status !== "encerrada";
   return `${A.flash ? `<p class="toast" style="margin:0 0 10px">${esc(A.flash)}</p>` : ""}
     <div class="thread-head">
-      <span class="status ${CLS_DUV[d.status] || "wip"}">${STATUS_DUV[d.status] || d.status}</span>
+      <span class="status ${CLS_DUV[d.status] || "wip"}">${statusDuv(d.status)}</span>
       <span class="meta">${esc([d.tarefa, d.demanda && "Demanda: " + d.demanda, d.refId && "ID: " + d.refId].filter(Boolean).join(" · "))}</span>
     </div>
     <div class="bubble question">
@@ -1151,18 +1165,19 @@ function threadHtml() {
         <p class="who">${esc(minha ? "Você" : who(m.autor))}${m.daGestao ? ` <b class="gestao-mini">Gestão</b>` : ""} <span>${esc(fmtWhen(m.criadoEm))}</span></p>
         ${m.texto ? `<p>${esc(m.texto)}</p>` : ""}${anexosHtml(m.anexos)}</div>`; }).join("")}
     ${d.faqId ? `<p class="note">Esta dúvida virou uma pergunta no FAQ. <button class="link" type="button" id="verFaq">Ver no FAQ</button></p>` : ""}
-    ${!gestao ? `<p class="note readonly-note">${aberta ? "Só a Gestão responde por aqui. Acompanhe a resposta nesta conversa e no FAQ." : "Esta dúvida foi encerrada."}</p>`
-      : aberta ? `<form id="msgForm" class="msg-form">
+    ${!gestao ? `<p class="note readonly-note">${naoEncerrada ? "Só a Gestão responde por aqui. Acompanhe a resposta nesta conversa e no FAQ." : "Esta dúvida foi encerrada."}</p>`
+      : naoEncerrada ? `<form id="msgForm" class="msg-form">
       <label>Responder<textarea id="mText" rows="3" placeholder="Escreva a orientação ou peça mais detalhes…">${esc(A.msg.text)}</textarea></label>
       <label>Prints (opcional, até 3)<input id="mFiles" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple></label>
       <div id="mPreview">${previewHtml(A.msg.files, "msg")}</div>
+      <label class="inline faq-check"><input type="checkbox" id="mFaq"${(A.msg.faq ?? !d.faqId) ? " checked" : ""}>${d.faqId ? "Atualizar o passo a passo no FAQ com esta resposta" : "Incluir a pergunta e esta resposta no FAQ Tasks 99"}</label>
       <div class="row"><button class="btn" type="submit" id="mSend">Enviar</button><span class="toast" id="mMsg" aria-live="polite"></span></div>
     </form>` : `<p class="note">Esta dúvida foi encerrada.</p>`}
     ${gestao ? `<div class="gestao-actions">
       <span class="gestao-tag">Gestão</span>
       <div class="row" style="margin-top:0">
-        <label class="inline-select">Status<select id="dStatus">${Object.entries(STATUS_DUV).map(([k, v]) => `<option value="${k}"${k === d.status ? " selected" : ""}>${v}</option>`).join("")}</select></label>
-        <button class="btn ghost" type="button" id="toFaq">${d.faqId ? "Editar pergunta no FAQ" : "Publicar no FAQ"}</button>
+        <label class="inline-select">Status<select id="dStatus">${Object.entries(STATUS_DUV).map(([k, v]) => `<option value="${k}"${k === (d.status === "nova" ? "em_analise" : d.status) ? " selected" : ""}>${v}</option>`).join("")}</select></label>
+        <button class="btn ghost" type="button" id="toFaq">${d.faqId ? "Editar pergunta no FAQ" : "Publicar no FAQ sem responder"}</button>
       </div>
       <p class="toast" id="dMsg" aria-live="polite"></p>
     </div>` : ""}`;
@@ -1177,6 +1192,7 @@ function wireThread() {
   if ($("msgForm")) {
     const say = (m, err) => { $("mMsg").textContent = m; $("mMsg").classList.toggle("err", !!err); };
     $("mText").oninput = e => { A.msg.text = e.target.value; };
+    $("mFaq").onchange = e => { A.msg.faq = e.target.checked; };
     const wirePrev = () => document.querySelectorAll('[data-rm="msg"]').forEach(b => b.onclick = () => {
       A.msg.files.splice(+b.dataset.i, 1); $("mPreview").innerHTML = previewHtml(A.msg.files, "msg"); wirePrev();
     });
@@ -1188,12 +1204,15 @@ function wireThread() {
       if (!A.msg.text.trim() && !A.msg.files.length) return say("Escreva uma mensagem ou anexe um print.", true);
       A.saving = true; $("mSend").disabled = true; say("Enviando…");
       const files = A.msg.files;
-      api("enviarMensagem", d.id, A.msg.text, files.map(f => ({ name: f.name, type: f.type, data: f.data })))
+      const incluir = $("mFaq").checked;
+      api("enviarMensagem", d.id, A.msg.text, files.map(f => ({ name: f.name, type: f.type, data: f.data })), incluir)
         .then(t => {
           A.saving = false;
           const ultima = t.mensagens[t.mensagens.length - 1];
           if (ultima) files.forEach((f, i) => { if (ultima.anexos[i]) A.imgs[ultima.anexos[i]] = f.url; });
-          A.thread = t; A.msg = { text: "", files: [] };
+          if (t.faq) A.faq = t.faq;
+          A.flash = incluir && A.msg.text.trim() ? (d.faqId ? "Resposta enviada. O passo a passo no FAQ foi atualizado." : "Resposta enviada e publicada no FAQ Tasks 99.") : "Resposta enviada.";
+          A.thread = t; A.msg = { text: "", files: [], faq: null };
           A.duvidas = A.duvidas.map(x => x.id === t.duvida.id ? { ...t.duvida } : x);
           paintTabs(); renderDuvidas();
         })
@@ -1224,7 +1243,7 @@ function openFaqEntry(id) {
 /* ---------- abas ---------- */
 function paintTabs() {
   const gestao = G();
-  const novas = A.duvidas.filter(d => d.status === "nova").length;
+  const novas = A.duvidas.filter(aberta).length;
   $("tabDuv").textContent = gestao ? "Dúvidas recebidas" : "Dúvidas da equipe";
   if (gestao && novas) { const b = document.createElement("span"); b.className = "tab-count"; b.textContent = novas; $("tabDuv").append(" ", b); }
 }
@@ -1252,7 +1271,7 @@ function paintView() {
 }
 function setView(v) {
   if (v === "gestao" && !(A.eu && A.eu.gestao)) return;
-  A.view = v; A.editing = null; A.prefill = null; A.delArm = null; A.msg = { text: "", files: [] };
+  A.view = v; A.editing = null; A.prefill = null; A.delArm = null; A.msg = { text: "", files: [], faq: null };
   try { localStorage.setItem("gf_view", v); } catch {}
   paintView(); paintTabs(); showTab(TAB);
 }
